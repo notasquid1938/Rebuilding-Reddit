@@ -111,7 +111,7 @@ export function getMedia(post) {
     if (match) {
       const ext = (match[2] || '').toLowerCase();
       if (ext === '.gifv' || ext === '.mp4') {
-        return { type: 'video', src: `https://i.imgur.com/${match[1]}.mp4`, poster: `/api/ImgurImages?id=${match[1]}.jpg` };
+        return { type: 'video', src: `/api/ImgurImages?id=${match[1]}.mp4`, poster: `/api/ImgurImages?id=${match[1]}.jpg` };
       }
       return { type: 'image', src: `/api/ImgurImages?id=${match[1]}${ext}` };
     }
