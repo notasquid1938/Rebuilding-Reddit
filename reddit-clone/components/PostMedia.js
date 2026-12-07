@@ -74,6 +74,29 @@ const ImageMedia = ({ src, alt, href }) => {
   );
 };
 
+// A looping clip (Imgur GIFV). If the clip can't be played, fall back to its
+// still, which for an archived Imgur post may be the original animated GIF
+const VideoMedia = ({ src, poster, alt, href }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) return poster ? <ImageMedia src={poster} alt={alt} href={href} /> : <MediaUnavailable href={href} what="Video" />;
+  return (
+    <div className={styles.mediaFrame}>
+      <video
+        className={styles.mediaImage}
+        src={src}
+        poster={poster}
+        controls
+        muted
+        loop
+        playsInline
+        preload="none"
+        onClick={stop}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
+};
+
 const PlayPoster = ({ thumb, onPlay }) => (
   <button
     type="button"
@@ -249,21 +272,7 @@ const PostMedia = ({ post }) => {
   let content;
   if (media.type === 'image') content = <ImageMedia src={media.src} alt={post.title} href={post.url} />;
   else if (media.type === 'video') {
-    content = (
-      <div className={styles.mediaFrame}>
-        <video
-          className={styles.mediaImage}
-          src={media.src}
-          poster={media.poster}
-          controls
-          muted
-          loop
-          playsInline
-          preload="none"
-          onClick={stop}
-        />
-      </div>
-    );
+    content = <VideoMedia src={media.src} poster={media.poster} alt={post.title} href={post.url} />;
   } else if (media.type === 'redditVideo') {
     content = <RedditVideo id={media.id} thumb={thumbnailUrl(post)} href={post.url} />;
   } else if (media.type === 'embed') {
