@@ -446,6 +446,25 @@ test.describe('Server-rendered comments', () => {
     await expect(comments.locator('[id^="t1_"]').first()).toContainText('First top-level comment');
     expect(fetched).toEqual(['new', 'top']);
   });
+
+  test('comments the archive was too busy to load can be tried again', async ({ page, pageProblems }) => {
+    let busy = true;
+    await page.route('**/api/Comments?*', (route) => {
+      if (!busy) return route.continue();
+      busy = false;
+      return route.fulfill({ status: 503, json: { error: 'The archive is busy. Try again in a moment.' } });
+    });
+    await page.goto(`/Thread/${FIXTURE.topPost.id}`);
+    const comments = page.getByRole('region', { name: 'Comments' });
+    await comments.getByRole('combobox').selectOption('new');
+    await expect(comments.getByText("Comments couldn't be loaded right now.")).toBeVisible();
+    await comments.getByRole('button', { name: 'Try again' }).click();
+    await expect(comments.locator('[id^="t1_"]').first()).toContainText('Late comment from January');
+    // The one busy answer was this test's own doing
+    const busyAnswer = pageProblems.findIndex((p) => p.startsWith('HTTP 503 ') && p.includes('/api/Comments?'));
+    expect(busyAnswer).toBeGreaterThanOrEqual(0);
+    pageProblems.splice(busyAnswer, 1);
+  });
 });
 
 test.describe('Community history', () => {

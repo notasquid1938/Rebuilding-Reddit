@@ -157,40 +157,57 @@ export function normalizeComment(row) {
 export const WIDE_TABLES = 32;
 const WIDE_QUERY_LIMIT = 2;
 const WIDE_QUERY_WAIT_MS = 15000;
-let wideRunning = 0;
-const wideQueue = [];
 
 export class BusyError extends Error {}
 
-function acquireWide() {
-  if (wideRunning < WIDE_QUERY_LIMIT) {
-    wideRunning++;
-    return Promise.resolve();
-  }
-  return new Promise((resolve, reject) => {
-    const waiter = { resolve };
-    waiter.timer = setTimeout(() => {
-      wideQueue.splice(wideQueue.indexOf(waiter), 1);
-      reject(new BusyError('Too many wide queries'));
-    }, WIDE_QUERY_WAIT_MS);
-    wideQueue.push(waiter);
-  });
+// Lets `limit` callers through at once; the rest queue, and any still waiting
+// after `waitMs` give up with a BusyError
+export function createGate(limit, waitMs, message) {
+  let running = 0;
+  const queue = [];
+  const acquire = () => {
+    if (running < limit) {
+      running++;
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const waiter = { resolve };
+      waiter.timer = setTimeout(() => {
+        queue.splice(queue.indexOf(waiter), 1);
+        reject(new BusyError(message));
+      }, waitMs);
+      queue.push(waiter);
+    });
+  };
+  const release = () => {
+    const next = queue.shift();
+    if (next) {
+      clearTimeout(next.timer);
+      next.resolve(); // the slot passes straight to the next waiter
+    } else {
+      running--;
+    }
+  };
+  return {
+    acquire,
+    release,
+    async run(fn) {
+      await acquire();
+      try {
+        return await fn();
+      } finally {
+        release();
+      }
+    },
+  };
 }
 
-function releaseWide() {
-  const next = wideQueue.shift();
-  if (next) {
-    clearTimeout(next.timer);
-    next.resolve(); // the slot passes straight to the next waiter
-  } else {
-    wideRunning--;
-  }
-}
+const wideGate = createGate(WIDE_QUERY_LIMIT, WIDE_QUERY_WAIT_MS, 'Too many wide queries');
 
 // Run a query with a per-statement timeout so one expensive request can't
 // pin a pool connection indefinitely. `wide` marks queries over many months.
 export async function timedQuery(text, params, timeoutMs = 20000, { wide = false } = {}) {
-  if (wide) await acquireWide();
+  if (wide) await wideGate.acquire();
   try {
     const db = await connectToDatabase();
     const client = await db.connect();
@@ -204,7 +221,7 @@ export async function timedQuery(text, params, timeoutMs = 20000, { wide = false
       client.release();
     }
   } finally {
-    if (wide) releaseWide();
+    if (wide) wideGate.release();
   }
 }
 
@@ -591,8 +608,19 @@ async function fetchChildren(tables, parentIds) {
 // Nodes at the bottom get `more: true` when they have unloaded children.
 export function fetchCommentTree(tables, rootFullnames, { depth = 4, limit, offset = 0, sort = 'top' } = {}) {
   const key = `comments:${tables.map((t) => t.name).join(',')}|${rootFullnames.join(',')}|${depth}|${limit}|${offset}|${sort}`;
-  return queryCache.cached(key, HOUR, () => loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }));
+  return queryCache.cached(key, HOUR, () =>
+    commentGate.run(() => loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }))
+  );
 }
+
+// A thread's comments are read from several month tables on the archive hard
+// disk, a few dozen scattered reads each. When requests arrive faster than
+// the disk can answer (a scraper, or the disk's night-time cap), lookups
+// beyond these few give up after a short wait instead of all queueing at the
+// disk until every one of them hits the statement timeout.
+const COMMENT_LOOKUP_LIMIT = 4;
+const COMMENT_LOOKUP_WAIT_MS = 3000;
+const commentGate = createGate(COMMENT_LOOKUP_LIMIT, COMMENT_LOOKUP_WAIT_MS, 'Too many comment lookups');
 
 async function loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }) {
   const order = COMMENT_ORDER[sort] || COMMENT_ORDER.top;

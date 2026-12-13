@@ -1,5 +1,5 @@
 import { checkRateLimit, getClientIp } from '../../middleware/rateLimit';
-import { commentTablesForMonth, fetchCommentTree, isMonth, ID_RE } from '@/lib/submissions';
+import { commentTablesForMonth, fetchCommentTree, isMonth, ID_RE, BusyError } from '@/lib/submissions';
 import { isCommentSort } from '@/lib/sorts';
 
 export default async function handler(req, res) {
@@ -52,6 +52,11 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=3600');
     return res.status(200).json({ available: true, comments });
   } catch (error) {
+    if (error instanceof BusyError) {
+      res.setHeader('Retry-After', '30');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(503).json({ error: 'The archive is busy. Try again in a moment.' });
+    }
     console.error('Error fetching comments data:', error.message);
     res.status(500).json({
       error: 'Internal Server Error',

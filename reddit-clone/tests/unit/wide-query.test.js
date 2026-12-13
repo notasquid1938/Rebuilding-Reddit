@@ -21,7 +21,7 @@ vi.mock('@/db', () => ({
   }),
 }));
 
-const { timedQuery, BusyError } = await import('@/lib/submissions');
+const { timedQuery, fetchCommentTree, createGate, BusyError } = await import('@/lib/submissions');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 async function releaseAll() {
@@ -83,5 +83,52 @@ describe('timedQuery wide-query limit', () => {
     expect(state.running).toBe(1);
     await releaseAll();
     await next;
+  });
+});
+
+describe('gate', () => {
+  it('lets a few through, queues the rest in order, and gives up on those left waiting', async () => {
+    vi.useFakeTimers();
+    const gate = createGate(1, 100, 'busy');
+    const order = [];
+    let finish;
+    const first = gate.run(() => new Promise((done) => (finish = done)).then(() => order.push(1)));
+    const second = gate.run(async () => order.push(2));
+    const third = gate.run(async () => order.push(3));
+    await vi.advanceTimersByTimeAsync(50);
+    finish();
+    await Promise.all([first, second]);
+    // `third` got the slot when `second` finished, before its wait ran out
+    await third;
+    expect(order).toEqual([1, 2, 3]);
+
+    let hold;
+    const busy = gate.run(() => new Promise((done) => (hold = done)));
+    const late = gate.run(async () => 'ran');
+    const failed = expect(late).rejects.toBeInstanceOf(BusyError);
+    await vi.advanceTimersByTimeAsync(101);
+    await failed;
+    hold();
+    await busy;
+    expect(await gate.run(async () => 'free again')).toBe('free again');
+  });
+});
+
+describe('comment lookups', () => {
+  const tables = [{ name: 'rc_2020_01', columns: new Set(['id', 'parent_id', 'link_id']) }];
+  const lookup = (n) => fetchCommentTree(tables, [`t3_post${n}`], { depth: 0, limit: 20 });
+
+  it('runs four threads at once and turns the rest away as busy after three seconds', async () => {
+    vi.useFakeTimers();
+    const running = [1, 2, 3, 4].map((n) => lookup(n).catch(() => {}));
+    const waiting = lookup(5);
+    const failed = expect(waiting).rejects.toBeInstanceOf(BusyError);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(state.running).toBe(4);
+    await vi.advanceTimersByTimeAsync(3000);
+    await failed;
+    vi.useRealTimers();
+    await releaseAll();
+    await Promise.all(running);
   });
 });
