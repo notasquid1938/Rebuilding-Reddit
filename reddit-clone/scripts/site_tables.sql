@@ -8,6 +8,17 @@
 -- refresh_month(table) (re)computes all five for one rs_YYYY_MM table.
 -- Idempotent; run by dump_loader.py at startup.
 
+-- Posts, comments and user pages taken off the site on request
+-- (scripts/removals.py adds them). The archive tables keep the data; the
+-- website reads this list (lib/removals.js) and never shows what's on it.
+CREATE TABLE IF NOT EXISTS removed_content (
+  kind       text        NOT NULL CHECK (kind IN ('post', 'comment', 'user')),
+  id         text        NOT NULL, -- lower-case base-36 post/comment id, or lower-case user name
+  reference  text,                 -- the request it came from
+  removed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, id)
+);
+
 CREATE OR REPLACE FUNCTION base36_to_bigint(value text) RETURNS bigint
 LANGUAGE plpgsql IMMUTABLE STRICT AS $$
 DECLARE

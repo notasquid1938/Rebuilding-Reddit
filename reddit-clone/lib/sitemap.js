@@ -12,6 +12,7 @@
 import connectToDatabase from '@/db';
 import { getSubmissionTables, hasTable, timedQuery } from '@/lib/submissions';
 import { SITEMAP_BATCH_SIZE } from '@/lib/site';
+import { getRemovals } from '@/lib/removals';
 
 export const SITEMAPS_PER_INDEX = 45000;
 
@@ -42,7 +43,8 @@ export async function specialSitemapPaths(name) {
       [],
       30000
     );
-    return rows.map((r) => `/Thread/${encodeURIComponent(r.post_id)}`);
+    const removals = await getRemovals();
+    return rows.filter((r) => !removals.posts.has(r.post_id)).map((r) => `/Thread/${encodeURIComponent(r.post_id)}`);
   }
   return null;
 }
@@ -116,8 +118,14 @@ export function batchBounds(range, batch) {
   ];
 }
 
-// Post ids in one batch, or null if there is no such batch
+// Post ids in one batch, or null if there is no such batch. Posts removed on
+// request are left out.
 export async function batchIds(month, batch) {
+  const [ids, removals] = await Promise.all([loadBatchIds(month, batch), getRemovals()]);
+  return ids && ids.filter((id) => !removals.posts.has(id));
+}
+
+async function loadBatchIds(month, batch) {
   const table = (await getSubmissionTables()).find((t) => t.month === month);
   if (!table) return null;
   const range = (await idRanges()).get(table.name);

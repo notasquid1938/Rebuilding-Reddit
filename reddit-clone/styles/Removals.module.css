@@ -1,0 +1,66 @@
+.page {
+  max-width: 720px;
+  padding: 0 0 32px;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.page h2 {
+  margin: 24px 0 8px;
+  font-size: 18px;
+  color: var(--text-strong);
+}
+
+.page ul,
+.page ol {
+  padding-left: 22px;
+}
+
+.page li {
+  margin: 4px 0;
+}
+
+.page a {
+  color: var(--link);
+}
+
+.template {
+  margin: 8px 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: var(--radius-card);
+  background: var(--bg-secondary);
+  color: var(--text-strong);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--bg-secondary);
+  color: var(--text-strong);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page a.button {
+  color: var(--text-strong);
+}
+
+.button:hover {
+  background: var(--bg-secondary-hover);
+}

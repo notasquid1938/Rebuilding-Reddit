@@ -668,3 +668,45 @@ test('unknown pages are a 404', async ({ page }) => {
   const response = await page.goto('/does-not-exist');
   expect(response.status()).toBe(404);
 });
+
+test.describe('Removed on request', () => {
+  test('a removed thread says so with HTTP 410 and is kept out of search', async ({ page }) => {
+    for (const id of ['b0r1', 'b0r2']) {
+      const response = await page.goto(`/Thread/${id}`);
+      expect(response.status()).toBe(410);
+      await expect(page.getByText('This thread has been removed')).toBeVisible();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    }
+    await expect(page.getByText('Post removed on request')).toHaveCount(0);
+  });
+
+  test("a removed user's page says so with HTTP 410", async ({ page }) => {
+    const response = await page.goto('/User/RemovedUser');
+    expect(response.status()).toBe(410);
+    await expect(page.getByText('This user page has been removed')).toBeVisible();
+    await page.getByRole('link', { name: 'How removal requests work' }).click();
+    await expect(page).toHaveURL(/\/removals$/);
+  });
+
+  test('a removed comment shows as removed in its thread', async ({ page }) => {
+    await page.goto(`/Thread/${FIXTURE.topPost.id}`);
+    const comment = page.locator('#t1_k006');
+    await expect(comment).toContainText('[removed on request]');
+    await expect(comment).toContainText('[deleted]');
+    await expect(comment.getByRole('button', { name: /share/i })).toHaveCount(0);
+    await expect(page.locator('#t1_k007')).toContainText('[removed on request]');
+    await expect(page.getByText('Comment removed on request')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'RemovedUser' })).toHaveCount(0);
+  });
+
+  test('the removal requests page gives the address and an email format', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Removal requests' }).first().click();
+    await expect(page).toHaveURL(/\/removals$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Removal requests');
+    const email = page.getByRole('link', { name: 'startforce3834@proton.me' });
+    await expect(email).toHaveAttribute('href', /^mailto:startforce3834@proton\.me\?subject=Removal%20request&body=/);
+    await expect(page.locator('pre')).toContainText('Pages to remove (one link per line):');
+    await expect(page.getByRole('link', { name: 'Open in your email app' })).toHaveAttribute('href', /^mailto:/);
+  });
+});

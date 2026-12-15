@@ -2,6 +2,7 @@
 // Never import this file from client components.
 import connectToDatabase from '@/db';
 import { queryCache } from '@/lib/cache';
+import { getRemovals, isPostRemoved, withoutRemovedPosts, scrubComments } from '@/lib/removals';
 
 const TABLE_CACHE_MS = 5 * 60 * 1000;
 const tableCache = {};
@@ -408,10 +409,12 @@ async function postsByIds(entries) {
 // change in a way that matters: the loader adds a month at most daily
 const HOUR = 60 * 60 * 1000;
 
-export function queryPosts({ startDate, endDate, subreddit, author, sort = 'top', limit = 25, offset = 0 }) {
+// Removed posts are left out after the cache, so a removal applies at once
+export async function queryPosts({ startDate, endDate, subreddit, author, sort = 'top', limit = 25, offset = 0 }) {
   const args = { startDate, endDate, subreddit, author, sort, limit, offset };
   const key = `posts:${[startDate, endDate, subreddit, author, sort, limit, offset].join('|')}`;
-  return queryCache.cached(key, HOUR, () => loadPosts(args));
+  const [posts, removals] = await Promise.all([queryCache.cached(key, HOUR, () => loadPosts(args)), getRemovals()]);
+  return withoutRemovedPosts(removals, posts);
 }
 
 async function loadPosts({ startDate, endDate, subreddit, author, sort, limit, offset }) {
@@ -478,7 +481,14 @@ export async function firstFeedPage(query, limit) {
     queryPosts({ ...query, limit, offset: 0 }).catch(() => null),
     new Promise((resolve) => setTimeout(resolve, FIRST_PAGE_WAIT_MS, null)),
   ]);
-  return posts && { key: JSON.stringify(query), posts: [...posts], truncated: Boolean(posts.truncated) };
+  return (
+    posts && {
+      key: JSON.stringify(query),
+      posts: [...posts],
+      truncated: Boolean(posts.truncated),
+      removed: posts.removed || 0,
+    }
+  );
 }
 
 // Reddit ids are sequential base-36 numbers, so post_id_ranges narrows a
@@ -499,9 +509,24 @@ async function tablesForId(tables, id) {
   return tables.filter((t) => names.has(t.name) || !summarised.has(t.name));
 }
 
-// Missing ids are remembered briefly, so a newly loaded month's posts show up soon
-export function getPostById(id) {
-  return queryCache.cached(`post:${id}`, (post) => (post ? 24 * HOUR : 10 * 60 * 1000), () => loadPostById(id));
+// Missing ids are remembered briefly, so a newly loaded month's posts show up
+// soon. A removed post is reported as missing (isThreadRemoved tells them apart).
+export async function getPostById(id) {
+  const [post, removals] = await Promise.all([
+    queryCache.cached(`post:${id}`, (found) => (found ? 24 * HOUR : 10 * 60 * 1000), () => loadPostById(id)),
+    getRemovals(),
+  ]);
+  return isPostRemoved(removals, post) ? null : post;
+}
+
+// Whether a thread was taken off the site on request: the post itself, or the
+// account that posted it
+export async function isThreadRemoved(id) {
+  const removals = await getRemovals();
+  if (removals.posts.has(String(id).toLowerCase())) return true;
+  if (removals.users.size === 0) return false;
+  const post = await queryCache.cached(`post:${id}`, (found) => (found ? 24 * HOUR : 10 * 60 * 1000), () => loadPostById(id));
+  return isPostRemoved(removals, post);
 }
 
 async function loadPostById(id) {
@@ -525,8 +550,12 @@ function addMonths(month, count) {
 // A thread whose post no dump has but whose comments were archived: its id,
 // month and community, read from one of the comments. null if no comment
 // mentions it either.
-export function getMissingPost(id) {
-  return queryCache.cached(`missing:${id}`, (post) => (post ? 24 * HOUR : 10 * 60 * 1000), () => loadMissingPost(id));
+export async function getMissingPost(id) {
+  const [post, removals] = await Promise.all([
+    queryCache.cached(`missing:${id}`, (found) => (found ? 24 * HOUR : 10 * 60 * 1000), () => loadMissingPost(id)),
+    getRemovals(),
+  ]);
+  return post && removals.posts.has(id.toLowerCase()) ? null : post;
 }
 
 async function loadMissingPost(id) {
@@ -606,11 +635,16 @@ async function fetchChildren(tables, parentIds) {
 
 // Fetch comments below `rootFullnames` (t3_ or t1_ ids) down to `depth` levels.
 // Nodes at the bottom get `more: true` when they have unloaded children.
-export function fetchCommentTree(tables, rootFullnames, { depth = 4, limit, offset = 0, sort = 'top' } = {}) {
+export async function fetchCommentTree(tables, rootFullnames, { depth = 4, limit, offset = 0, sort = 'top' } = {}) {
   const key = `comments:${tables.map((t) => t.name).join(',')}|${rootFullnames.join(',')}|${depth}|${limit}|${offset}|${sort}`;
-  return queryCache.cached(key, HOUR, () =>
-    commentGate.run(() => loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }))
-  );
+  const [comments, removals] = await Promise.all([
+    queryCache.cached(key, HOUR, () =>
+      commentGate.run(() => loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }))
+    ),
+    getRemovals(),
+  ]);
+  // Removed comments are blanked after the cache, so a removal applies at once
+  return scrubComments(removals, comments);
 }
 
 // A thread's comments are read from several month tables on the archive hard
@@ -859,6 +893,15 @@ async function edgePostDate(tables, author, fn) {
 // month picked in proportion to how much the community posted then. Both
 // tables are small, so this never waits on the monthly tables' disk.
 export async function randomPostId(subreddit) {
+  const removals = await getRemovals();
+  for (let tries = 0; tries < 5; tries++) {
+    const id = await pickRandomPostId(subreddit);
+    if (!id || !removals.posts.has(id)) return id;
+  }
+  return null;
+}
+
+async function pickRandomPostId(subreddit) {
   if (!subreddit) {
     if (!(await hasTable('top_posts'))) return null;
     const { rows } = await timedQuery(

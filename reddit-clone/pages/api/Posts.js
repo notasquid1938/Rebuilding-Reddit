@@ -37,6 +37,8 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=300');
     // The sort can't list further for this range without possibly skipping posts
     if (posts.truncated) res.setHeader('X-Feed-Truncated', '1');
+    // Posts left out of this page because they were removed on request
+    if (posts.removed) res.setHeader('X-Feed-Removed', String(posts.removed));
     res.status(200).json(posts);
   } catch (error) {
     if (error instanceof FeedNotReadyError) {

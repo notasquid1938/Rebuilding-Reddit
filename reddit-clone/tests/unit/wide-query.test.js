@@ -21,6 +21,12 @@ vi.mock('@/db', () => ({
   }),
 }));
 
+// Nothing has been removed on request
+vi.mock('@/lib/removals', async (original) => {
+  const actual = await original();
+  return { ...actual, getRemovals: async () => actual.removalsFromRows([]) };
+});
+
 const { timedQuery, fetchCommentTree, createGate, BusyError } = await import('@/lib/submissions');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));

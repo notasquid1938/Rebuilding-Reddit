@@ -1,5 +1,5 @@
 import { checkRateLimit, getClientIp } from '../../middleware/rateLimit';
-import { commentTablesForMonth, fetchCommentTree, isMonth, ID_RE, BusyError } from '@/lib/submissions';
+import { commentTablesForMonth, fetchCommentTree, isThreadRemoved, isMonth, ID_RE, BusyError } from '@/lib/submissions';
 import { isCommentSort } from '@/lib/sorts';
 
 export default async function handler(req, res) {
@@ -34,6 +34,10 @@ export default async function handler(req, res) {
 
     if (month && !isMonth(month)) {
       return res.status(400).json({ error: 'Invalid month. Use YYYY-MM' });
+    }
+
+    if (await isThreadRemoved(id.toLowerCase())) {
+      return res.status(410).json({ error: 'Removed on request' });
     }
 
     // `month` is the post's month; it narrows the search to the tables that can hold its comments

@@ -9,6 +9,7 @@ import PostMedia, { LinkThumbnail, LinkDomain } from '@/components/PostMedia';
 import { PostTags } from '@/components/PostCard';
 import { VoteButtons, CommentsButton, ShareButton, SaveButton } from '@/components/PostActions';
 import CommentSection, { PAGE_SIZE as COMMENTS_PAGE_SIZE } from '@/components/Comments';
+import RemovedNotice from '@/components/RemovedNotice';
 import { CommunityCard, SidebarFooter } from '@/components/Sidebar';
 import { BackIcon } from '@/components/Icons';
 import { addRecentCommunity } from '@/lib/hooks';
@@ -21,9 +22,16 @@ import styles from '@/styles/Thread.module.css';
 const COMMENTS_WAIT_MS = 2000;
 
 export async function getServerSideProps({ params, res }) {
-  const { getPostById, getMissingPost, firstComments, ID_RE } = await import('@/lib/submissions');
+  const { getPostById, getMissingPost, firstComments, isThreadRemoved, ID_RE } = await import('@/lib/submissions');
   const id = String(params.id || '').toLowerCase();
   if (!ID_RE.test(id)) return { notFound: true };
+
+  // Taken down on request: 410 tells search engines to drop it for good
+  if (await isThreadRemoved(id)) {
+    res.statusCode = 410;
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return { props: { removed: true } };
+  }
 
   // No archive may have the post, but its comments may have survived
   const post = (await getPostById(id)) || (await getMissingPost(id));
@@ -143,7 +151,8 @@ function MissingPostDetail({ post, firstPage }) {
   );
 }
 
-function PostDetail({ post, firstPage, thin, comments }) {
+function PostDetail({ removed, post, firstPage, thin, comments }) {
+  if (removed) return <RemovedNotice what="thread" />;
   if (post.missing) return <MissingPostDetail post={post} firstPage={firstPage} />;
   return <ArchivedPostDetail post={post} firstPage={firstPage} thin={thin} comments={comments} />;
 }

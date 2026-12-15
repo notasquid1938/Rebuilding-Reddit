@@ -84,13 +84,13 @@ const Comment = ({ comment, month, postId, opAuthor, sort, depth = 0 }) => {
           <>
             <Markdown className={styles.body}>{comment.body}</Markdown>
             <div className={styles.actions}>
-              <VoteButtons score={comment.score} size="sm" />
+              {!comment.removed && <VoteButtons score={comment.score} size="sm" />}
               {comment.controversial && (
                 <span className={styles.controversial} title="Controversial: lots of upvotes and downvotes">
                   †
                 </span>
               )}
-              <ShareButton path={`/Thread/${postId}#t1_${comment.id}`} size="sm" />
+              {!comment.removed && <ShareButton path={`/Thread/${postId}#t1_${comment.id}`} size="sm" />}
             </div>
 
             {replies?.length > 0 && (

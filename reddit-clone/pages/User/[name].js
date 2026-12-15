@@ -6,6 +6,7 @@ import FeedControls from '@/components/FeedControls';
 import UserAvatar from '@/components/UserAvatar';
 import { UserCard, SidebarFooter } from '@/components/Sidebar';
 import { PostSkeleton } from '@/components/PostCard';
+import RemovedNotice from '@/components/RemovedNotice';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { USER_SORTS, sortFromQuery, withSort } from '@/lib/sorts';
 import styles from '@/styles/Profile.module.css';
@@ -18,13 +19,24 @@ const feedQueryFor = (name, query) => ({ author: name, sort: sortFromQuery(query
 // are in the HTML
 export async function getServerSideProps({ params, query, res }) {
   const { firstFeedPage } = await import('@/lib/submissions');
+  const { getRemovals, isUserRemoved } = await import('@/lib/removals');
   const name = params.name;
+  if (isUserRemoved(await getRemovals(), name)) {
+    res.statusCode = 410;
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return { props: { removed: true } };
+  }
   const firstPage = AUTHOR_RE.test(name) ? await firstFeedPage(feedQueryFor(name, query), PAGE_SIZE) : null;
   res.setHeader('Cache-Control', 'public, s-maxage=3600');
   return { props: { firstPage } };
 }
 
-function UserPage({ firstPage }) {
+function UserPage({ firstPage, removed }) {
+  if (removed) return <RemovedNotice what="user page" />;
+  return <UserProfile firstPage={firstPage} />;
+}
+
+function UserProfile({ firstPage }) {
   const router = useRouter();
   const { name } = router.query;
   const sort = sortFromQuery(router.query, 'new', USER_SORTS);

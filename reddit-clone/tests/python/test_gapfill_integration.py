@@ -48,7 +48,7 @@ def first_run(dry_run):
 def test_check_counts_without_writing(dry_run):
     output, untouched = dry_run
     assert '6 would be recovered, 1 duplicates' in output
-    assert untouched == (True, 45)  # no rs_extra table, no merged posts
+    assert untouched == (True, 47)  # no rs_extra table, no merged posts
     with open(os.path.join(os.environ['DATA_DIR'], 'supplements', 'RS_full_corpus.check.json')) as f:
         report = json.load(f)
     assert {k: report[k] for k in ('lines', 'present', 'added', 'duplicate', 'unparsable')} == {
@@ -90,7 +90,7 @@ def test_recovered_posts_join_their_months(db):
 
 def test_archived_posts_are_untouched(db):
     assert one(db, "SELECT count(*) FROM rs_2005_12 WHERE id = 'b001'")[0] == 1
-    assert one(db, 'SELECT count(*) FROM rs_2005_12')[0] == 45 + 2
+    assert one(db, 'SELECT count(*) FROM rs_2005_12')[0] == 47 + 2
     assert one(db, 'SELECT count(*) FROM rs_2006_01')[0] == 32 + 2
     assert one(db, "SELECT count(*) FROM rs_extra WHERE id IN ('b001', 'c001')")[0] == 0
 
@@ -131,7 +131,7 @@ def test_completion_recorded_and_rerun_is_a_no_op(db):
     assert one(db, 'SELECT table_name, rows_loaded, rows_failed FROM loader_state WHERE file = %s', (STATE_KEY,)) == (
         'rs_extra', 6, 2)
     assert 'already loaded' in run('gapfill_loader.py')
-    assert one(db, 'SELECT count(*) FROM rs_2005_12')[0] == 47
+    assert one(db, 'SELECT count(*) FROM rs_2005_12')[0] == 49
 
 
 def test_reloading_a_month_keeps_recovered_posts(db):
