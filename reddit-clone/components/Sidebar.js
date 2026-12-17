@@ -189,6 +189,6 @@ export const UserCard = ({ name }) => {
 export const SidebarFooter = () => (
   <p className={styles.footer}>
     Reddit Rebuilt is an independent, non-commercial archive and is not affiliated with Reddit, Inc. Content belongs to
-    its original authors.
+    its original authors. To ask for something to be removed, see <Link href="/removals">removal requests</Link>.
   </p>
 );

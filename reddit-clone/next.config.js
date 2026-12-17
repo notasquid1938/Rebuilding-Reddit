@@ -17,6 +17,9 @@ const nextConfig = {
       { source: '/comments/:id/:slug*', destination: '/Thread/:id' },
       { source: '/u/:name', destination: '/User/:name' },
       { source: '/user/:name', destination: '/User/:name' },
+      // Paths match regardless of case, so this also serves /User/:name/comments
+      { source: '/u/:name/comments', destination: '/User/:name/comments' },
+      { source: '/user/:name/comments', destination: '/User/:name/comments' },
       { source: '/user/:name/:tab*', destination: '/User/:name' },
     ];
   },

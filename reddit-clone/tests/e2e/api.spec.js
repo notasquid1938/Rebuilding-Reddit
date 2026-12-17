@@ -80,7 +80,9 @@ test.describe('Posts', () => {
       expect(response.headers()['x-feed-truncated']).toBeUndefined();
       const posts = await response.json();
       ids.push(...posts.map((p) => p.id));
-      if (posts.length < 15) break;
+      // Pages without posts removed on request come back short but aren't the last
+      const removed = Number(response.headers()['x-feed-removed'] || 0);
+      if (posts.length + removed < 15) break;
     }
     expect(ids).toHaveLength(FIXTURE.postsInDefaultRange);
     expect(new Set(ids).size).toBe(ids.length);
@@ -144,7 +146,7 @@ test.describe('Comments', () => {
   test('builds the tree across monthly tables', async ({ request }) => {
     const { available, comments } = await get(request, '/api/Comments?id=b001&month=2005-12');
     expect(available).toBe(true);
-    expect(comments.map((c) => c.id)).toEqual(['k001', 'm001', 'k004', 'k005']);
+    expect(comments.map((c) => c.id)).toEqual(['k001', 'm001', 'k004', 'k005', 'k006']);
     expect(comments[0].replies[0]).toMatchObject({ id: 'k002', author: 'alice' });
     expect(comments[0].replies[0].replies[0]).toMatchObject({ id: 'k003', body: 'Nested reply' });
     expect(comments[2]).toMatchObject({ author: '[deleted]', body: '[removed]' });
@@ -153,9 +155,9 @@ test.describe('Comments', () => {
   test('sorts comments', async ({ request }) => {
     const ids = async (sort) =>
       (await get(request, `/api/Comments?id=b001&month=2005-12&sort=${sort}`)).comments.map((c) => c.id);
-    expect(await ids('new')).toEqual(['m001', 'k005', 'k004', 'k001']);
-    expect(await ids('old')).toEqual(['k001', 'k004', 'k005', 'm001']);
-    expect(await ids('controversial')).toEqual(['k005', 'k001', 'm001', 'k004']);
+    expect(await ids('new')).toEqual(['m001', 'k006', 'k005', 'k004', 'k001']);
+    expect(await ids('old')).toEqual(['k001', 'k004', 'k005', 'k006', 'm001']);
+    expect(await ids('controversial')).toEqual(['k005', 'k001', 'm001', 'k004', 'k006']);
     const { comments } = await get(request, '/api/Comments?id=b001&month=2005-12&sort=controversial');
     expect(comments[0].controversial).toBe(true);
     expect(comments[1].controversial).toBe(false);
@@ -177,7 +179,7 @@ test.describe('Comments', () => {
   });
 
   test('counts comments', async ({ request }) => {
-    expect(await get(request, '/api/CommentCount?id=b001&month=2005-12')).toEqual({ available: true, totalComments: 6 });
+    expect(await get(request, '/api/CommentCount?id=b001&month=2005-12')).toEqual({ available: true, totalComments: 8 });
   });
 
   test('loads replies', async ({ request }) => {
@@ -318,7 +320,27 @@ test.describe('Sitemaps', () => {
   test('month sitemap lists threads', async ({ request }) => {
     const xml = await (await request.get('/Sitemap/2005_12-1')).text();
     for (const id of ['b001', 'b005', 'b100', 'b113']) expect(xml).toContain(`/Thread/${id}<`);
-    expect(xml.match(/<url>/g)).toHaveLength(45);
+    // b0r1 was removed on request; b0r2 (removed through its author) still answers 410 if crawled
+    expect(xml).not.toContain('/Thread/b0r1<');
+    expect(xml.match(/<url>/g)).toHaveLength(46);
+  });
+
+  test('pages only this site has come first', async ({ request }) => {
+    const index = await (await request.get('/sitemap.xml')).text();
+    const first = index.indexOf('/Sitemap/unavailable-communities<');
+    expect(first).toBeGreaterThan(-1);
+    expect(index.indexOf('/Sitemap/recovered-threads<')).toBeGreaterThan(first);
+    expect(index.indexOf('/Sitemap/2005_12-1<')).toBeGreaterThan(first);
+
+    const communities = await (await request.get('/Sitemap/unavailable-communities')).text();
+    expect(communities).toContain('/r/science</loc>');
+    expect(communities).not.toContain('/r/programming</loc>');
+    // GoneSub was banned before any of its posts were archived
+    expect(communities).not.toContain('GoneSub');
+
+    const recovered = await request.get('/Sitemap/recovered-threads');
+    expect(recovered.status()).toBe(200);
+    expect(await recovered.text()).toContain('<urlset');
   });
 
   test('batches and index pages past the end are 404s', async ({ request }) => {
@@ -346,6 +368,16 @@ test.describe('Sitemaps', () => {
     expect(text).toMatch(/User-agent: \*\nAllow: \//);
   });
 
+  test('/open sends a Reddit link to its archived copy', async ({ request }) => {
+    const open = (url) => request.get(`/open?url=${encodeURIComponent(url)}`, { maxRedirects: 0 });
+    expect((await open('https://redd.it/B001')).headers().location).toBe('/Thread/b001');
+    expect((await open('https://www.reddit.com/user/alice/comments/')).headers().location).toBe('/User/alice/comments');
+    expect((await open('https://www.reddit.com/user/alice/submitted/')).headers().location).toBe('/User/alice');
+    const notReddit = await open('https://example.com/');
+    expect(notReddit.status()).toBe(200);
+    expect(await notReddit.text()).toContain('noindex');
+  });
+
   test('serves the IndexNow key as plain text', async ({ request }) => {
     const res = await request.get('/indexnow.txt');
     expect(res.status()).toBe(200);
@@ -355,7 +387,74 @@ test.describe('Sitemaps', () => {
 
   test('robots.txt keeps crawlers away from the analytics beacon', async ({ request }) => {
     const text = await (await request.get('/robots.txt')).text();
-    expect(text).toMatch(/User-agent: ClaudeBot\nCrawl-delay: 5\nAllow: \/\nDisallow: \/stats\/\n/);
-    expect(text).toMatch(/User-agent: \*\nAllow: \/\nDisallow: \/stats\/\n/);
+    expect(text).toMatch(/User-agent: ClaudeBot\nCrawl-delay: 5\nAllow: \/\nDisallow: \/stats\/\nDisallow: \/User\/\*\/comments\n/);
+    expect(text).toMatch(/User-agent: \*\nAllow: \/\nDisallow: \/stats\/\nDisallow: \/User\/\*\/comments\n/);
+  });
+});
+
+test.describe('Removed on request', () => {
+  test('a removed thread and its comments answer 410; its post is not found', async ({ request }) => {
+    expect(await get(request, '/api/Comments?id=b0r1&month=2005-12', 410)).toEqual({ error: 'Removed on request' });
+    expect(await get(request, '/api/CommentCount?id=B0R1&month=2005-12', 410)).toEqual({ error: 'Removed on request' });
+    await get(request, '/api/ID?id=b0r1', 404);
+    // Posted by a removed account
+    await get(request, '/api/Comments?id=b0r2&month=2005-12', 410);
+    await get(request, '/api/ID?id=b0r2', 404);
+  });
+
+  test('removed posts leave every feed', async ({ request }) => {
+    expect(await get(request, '/api/Posts?subreddit=RemovalTest&startDate=2005-12&endDate=2005-12&sort=new')).toEqual([]);
+    const all = await get(request, '/api/Posts?startDate=2005-12&endDate=2005-12&sort=new&limit=100');
+    expect(all.map((p) => p.id)).not.toContain('b0r1');
+    expect(all.map((p) => p.id)).not.toContain('b0r2');
+    expect(await get(request, '/api/Posts?author=RemovedUser&sort=new')).toEqual([]);
+  });
+
+  test('a removed comment keeps its place without its author or text', async ({ request }) => {
+    const { comments } = await get(request, '/api/Comments?id=b001&month=2005-12');
+    const removed = comments.find((c) => c.id === 'k006');
+    expect(removed).toMatchObject({ author: '[deleted]', body: '[removed on request]', score: 0, removed: true });
+    // By a removed account, one level down
+    const reply = comments[0].replies.find((c) => c.id === 'k007');
+    expect(reply).toMatchObject({ author: '[deleted]', body: '[removed on request]', removed: true });
+    expect(JSON.stringify(comments)).not.toMatch(/RemovedUser|Comment removed on request|Reply by an account removed/);
+  });
+
+  test("a removed user's stats answer 410", async ({ request }) => {
+    expect(await get(request, '/api/User?name=removeduser', 410)).toEqual({ error: 'Removed on request' });
+  });
+});
+
+test.describe('UserComments', () => {
+  test("lists a user's comments newest first, across months, with their threads", async ({ request }) => {
+    const data = await get(request, '/api/UserComments?name=carol');
+    expect(data.comments.map((c) => c.id)).toEqual(['m003', 'm002', 'k001']);
+    expect(data).toMatchObject({ total: 3, hasMore: false, coverage: { indexedMonths: 2, commentMonths: 2, since: '2005-12' } });
+    expect(data.comments[0]).toMatchObject({
+      author: 'carol',
+      body: 'Second thought on the January winner',
+      subreddit: 'programming',
+      month: '2006-01',
+      post: { id: 'c001', title: 'January winner', author: 'alice' },
+    });
+    expect(data.comments[2]).toMatchObject({ month: '2005-12', post: { id: 'b001', title: 'Top &amp; best post of December' } });
+  });
+
+  test('keeps a comment on a post no archive has, without a title', async ({ request }) => {
+    const { comments } = await get(request, '/api/UserComments?name=kate');
+    expect(comments).toHaveLength(1);
+    expect(comments[0]).toMatchObject({ id: 'm101', subreddit: 'programming', post: { id: 'c0zz', title: null } });
+  });
+
+  test('leaves out comments removed on request, and answers 410 for removed users', async ({ request }) => {
+    expect(await get(request, '/api/UserComments?name=zed')).toMatchObject({ comments: [] });
+    expect(await get(request, '/api/UserComments?name=RemovedUser', 410)).toEqual({ error: 'Removed on request' });
+  });
+
+  test('an account with no comments, past the last page, and bad input', async ({ request }) => {
+    expect(await get(request, '/api/UserComments?name=nobody_here')).toMatchObject({ comments: [], total: 0, hasMore: false });
+    expect(await get(request, '/api/UserComments?name=carol&page=2')).toMatchObject({ comments: [], total: 3 });
+    await get(request, '/api/UserComments?name=bad%20name', 400);
+    await get(request, '/api/UserComments?name=carol&page=0', 400);
   });
 });

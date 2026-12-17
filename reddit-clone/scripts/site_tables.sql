@@ -8,6 +8,17 @@
 -- refresh_month(table) (re)computes all five for one rs_YYYY_MM table.
 -- Idempotent; run by dump_loader.py at startup.
 
+-- Posts, comments and user pages taken off the site on request
+-- (scripts/removals.py adds them). The archive tables keep the data; the
+-- website reads this list (lib/removals.js) and never shows what's on it.
+CREATE TABLE IF NOT EXISTS removed_content (
+  kind       text        NOT NULL CHECK (kind IN ('post', 'comment', 'user')),
+  id         text        NOT NULL, -- lower-case base-36 post/comment id, or lower-case user name
+  reference  text,                 -- the request it came from
+  removed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, id)
+);
+
 CREATE OR REPLACE FUNCTION base36_to_bigint(value text) RETURNS bigint
 LANGUAGE plpgsql IMMUTABLE STRICT AS $$
 DECLARE
@@ -383,3 +394,34 @@ BEGIN
   COMMIT;
   RAISE NOTICE '% author_months built', clock_timestamp();
 END $$;
+
+-- Every comment each account wrote, for the Comments tab of user pages. The
+-- comment tables have no author index (one would take 400-900 GB), so this
+-- lists, per author and month, where that month's comments sit in its
+-- rc_YYYY_MM table (their ctids), newest first. A profile page reads one row
+-- and then each comment it shows directly, however many the author wrote.
+-- Built by comment_authors.py: a year's months go into a table of their own,
+-- which is indexed and attached as a partition once they're all in, so a
+-- profile looks in one index per year.
+--
+-- A ctid only holds while its table isn't rewritten. Nothing updates or
+-- deletes comment rows, but a month that's reloaded, or rewritten by VACUUM
+-- FULL, CLUSTER or SET TABLESPACE, gets a new file: comment_author_builds
+-- keeps each month's file (relfilenode), the website skips months whose file
+-- has changed, and comment_authors.py rebuilds them. The website also checks
+-- the author of every comment it fetches.
+CREATE TABLE IF NOT EXISTS comment_authors (
+  author   text     NOT NULL,
+  month    smallint NOT NULL,  -- month_number()
+  comments integer  NOT NULL,
+  tids     tid[]    NOT NULL   -- newest first
+) PARTITION BY RANGE (month);
+
+CREATE TABLE IF NOT EXISTS comment_author_builds (
+  table_name text        PRIMARY KEY,  -- rc_YYYY_MM
+  month      smallint    NOT NULL,
+  filenode   oid         NOT NULL,     -- pg_relation_filenode() when built
+  authors    integer     NOT NULL,
+  comments   bigint      NOT NULL,
+  built_at   timestamptz NOT NULL DEFAULT now()
+);

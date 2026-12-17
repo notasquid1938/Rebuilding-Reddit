@@ -1,5 +1,5 @@
 import { checkRateLimit, getClientIp } from '../../middleware/rateLimit';
-import { commentTablesForMonth, timedQuery, isMonth, ID_RE } from '@/lib/submissions';
+import { commentTablesForMonth, timedQuery, isThreadRemoved, isMonth, ID_RE } from '@/lib/submissions';
 
 export default async function handler(req, res) {
   // Rate limiting
@@ -21,6 +21,10 @@ export default async function handler(req, res) {
 
     if (month && !isMonth(month)) {
       return res.status(400).json({ error: 'Invalid month. Use YYYY-MM' });
+    }
+
+    if (await isThreadRemoved(id.toLowerCase())) {
+      return res.status(410).json({ error: 'Removed on request' });
     }
 
     const tables = (await commentTablesForMonth(month)).filter((t) => t.columns.has('link_id'));

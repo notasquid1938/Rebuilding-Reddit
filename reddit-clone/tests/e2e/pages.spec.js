@@ -21,6 +21,19 @@ test.describe('Home', () => {
     await expect(page.locator('header a[href*="github.com"]')).toHaveCount(0);
   });
 
+  test('opens a pasted Reddit link at its archived copy', async ({ page }) => {
+    await page.goto('/');
+    const box = page.getByRole('textbox', { name: 'Reddit link' });
+    await box.fill('https://example.com/not-reddit');
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page.getByText("That isn't a link to a Reddit thread, community or user.")).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open in Reddit Rebuilt' })).toHaveAttribute('href', /^javascript:/);
+    await box.fill(`https://old.reddit.com/r/reddit.com/comments/${FIXTURE.topPost.id}/top_best_post/`);
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/Thread/${FIXTURE.topPost.id}$`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(FIXTURE.topPost.title);
+  });
+
   test('infinite scroll reaches the end of the feed', async ({ page }) => {
     await page.goto('/');
     const end = page.getByText("You've reached the end of this feed.");
@@ -105,6 +118,17 @@ test.describe('Home', () => {
 });
 
 test.describe('Thread', () => {
+  test('a thread from a banned community says so; one with no text or comments stays out of search', async ({ page }) => {
+    await page.goto('/Thread/c002');
+    await expect(page.getByText('r/science has been banned or made private on Reddit')).toBeVisible();
+    await expect(page.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
+
+    await page.goto(`/Thread/${FIXTURE.topPost.id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(FIXTURE.topPost.title);
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    await expect(page.getByText('has been banned or made private on Reddit')).toHaveCount(0);
+  });
+
   test('renders a self post with markdown', async ({ page }) => {
     await page.goto(`/Thread/${FIXTURE.selfPost.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(FIXTURE.selfPost.title);
@@ -201,6 +225,13 @@ test.describe('Reddit-style URLs', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('alice');
     });
   }
+
+  for (const path of ['/u/alice/comments', '/user/alice/comments']) {
+    test(path, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByText('Reply from OP')).toBeVisible();
+    });
+  }
 });
 
 test.describe('Community', () => {
@@ -240,6 +271,11 @@ test.describe('Community', () => {
     await expect(page).toHaveURL(/\/r\/programming$/);
   });
 
+  test('a banned community is titled as an archive', async ({ page }) => {
+    await page.goto('/r/science');
+    await expect(page).toHaveTitle('r/science archive - Reddit Rebuilt');
+  });
+
   test('banned community notice', async ({ page }) => {
     await page.goto('/r/GoneSub');
     await expect(page.getByText('This community was banned or made private')).toBeVisible();
@@ -259,6 +295,33 @@ test.describe('User', () => {
     await expect(page.getByText('Dec 10, 2005')).toBeVisible();
     await expect(page.getByText('Months with posts')).toBeVisible();
     await expect(page.getByText('Post karma')).toHaveCount(0);
+  });
+
+  test("the Comments tab lists the user's comments, newest first, linked to their threads", async ({ page }) => {
+    await page.goto('/User/carol');
+    await page.getByRole('link', { name: 'Comments', exact: true }).click();
+    await expect(page).toHaveURL(/\/User\/carol\/comments$/);
+    await expect(page.getByRole('link', { name: 'Comments', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    await expect(page.getByText('3 archived comments, newest first')).toBeVisible();
+    const bodies = page.locator('article');
+    await expect(bodies).toHaveCount(3);
+    await expect(bodies.nth(0)).toContainText('Second thought on the January winner');
+    await expect(bodies.nth(0)).toContainText('r/programming');
+    await expect(bodies.nth(2)).toContainText('First top-level comment');
+    await expect(page.getByText('still being indexed')).toHaveCount(0);
+    await bodies.nth(2).getByRole('link', { name: 'Open in thread' }).click();
+    await expect(page).toHaveURL(new RegExp(`/Thread/${FIXTURE.topPost.id}#t1_k001$`));
+    await expect(page.locator('#t1_k001')).toBeVisible();
+  });
+
+  test('the Comments tab of an account without comments says so', async ({ page }) => {
+    await page.goto('/User/alice/comments');
+    await expect(page.getByText('Reply from OP')).toBeVisible();
+    await page.goto('/User/nobody_here/comments');
+    await expect(page.getByText('No archived comments')).toBeVisible();
+    await page.getByRole('link', { name: 'Posts', exact: true }).click();
+    await expect(page).toHaveURL(/\/User\/nobody_here$/);
   });
 
   test('top sort', async ({ page }) => {
@@ -416,6 +479,25 @@ test.describe('Server-rendered comments', () => {
     await comments.getByRole('combobox').selectOption('top');
     await expect(comments.locator('[id^="t1_"]').first()).toContainText('First top-level comment');
     expect(fetched).toEqual(['new', 'top']);
+  });
+
+  test('comments the archive was too busy to load can be tried again', async ({ page, pageProblems }) => {
+    let busy = true;
+    await page.route('**/api/Comments?*', (route) => {
+      if (!busy) return route.continue();
+      busy = false;
+      return route.fulfill({ status: 503, json: { error: 'The archive is busy. Try again in a moment.' } });
+    });
+    await page.goto(`/Thread/${FIXTURE.topPost.id}`);
+    const comments = page.getByRole('region', { name: 'Comments' });
+    await comments.getByRole('combobox').selectOption('new');
+    await expect(comments.getByText("Comments couldn't be loaded right now.")).toBeVisible();
+    await comments.getByRole('button', { name: 'Try again' }).click();
+    await expect(comments.locator('[id^="t1_"]').first()).toContainText('Late comment from January');
+    // The one busy answer was this test's own doing
+    const busyAnswer = pageProblems.findIndex((p) => p.startsWith('HTTP 503 ') && p.includes('/api/Comments?'));
+    expect(busyAnswer).toBeGreaterThanOrEqual(0);
+    pageProblems.splice(busyAnswer, 1);
   });
 });
 
@@ -619,4 +701,49 @@ test("users' profile communities open even with a dash in the name", async ({ re
 test('unknown pages are a 404', async ({ page }) => {
   const response = await page.goto('/does-not-exist');
   expect(response.status()).toBe(404);
+});
+
+test.describe('Removed on request', () => {
+  test('a removed thread says so with HTTP 410 and is kept out of search', async ({ page }) => {
+    for (const id of ['b0r1', 'b0r2']) {
+      const response = await page.goto(`/Thread/${id}`);
+      expect(response.status()).toBe(410);
+      await expect(page.getByText('This thread has been removed')).toBeVisible();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    }
+    await expect(page.getByText('Post removed on request')).toHaveCount(0);
+  });
+
+  test("a removed user's page says so with HTTP 410", async ({ page }) => {
+    const response = await page.goto('/User/RemovedUser');
+    expect(response.status()).toBe(410);
+    expect((await page.goto('/User/RemovedUser/comments')).status()).toBe(410);
+    await expect(page.getByText('This user page has been removed')).toBeVisible();
+    await page.goto('/User/RemovedUser');
+    await expect(page.getByText('This user page has been removed')).toBeVisible();
+    await page.getByRole('link', { name: 'How removal requests work' }).click();
+    await expect(page).toHaveURL(/\/removals$/);
+  });
+
+  test('a removed comment shows as removed in its thread', async ({ page }) => {
+    await page.goto(`/Thread/${FIXTURE.topPost.id}`);
+    const comment = page.locator('#t1_k006');
+    await expect(comment).toContainText('[removed on request]');
+    await expect(comment).toContainText('[deleted]');
+    await expect(comment.getByRole('button', { name: /share/i })).toHaveCount(0);
+    await expect(page.locator('#t1_k007')).toContainText('[removed on request]');
+    await expect(page.getByText('Comment removed on request')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'RemovedUser' })).toHaveCount(0);
+  });
+
+  test('the removal requests page gives the address and an email format', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Removal requests' }).first().click();
+    await expect(page).toHaveURL(/\/removals$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Removal requests');
+    const email = page.getByRole('link', { name: 'startforce3834@proton.me' });
+    await expect(email).toHaveAttribute('href', /^mailto:startforce3834@proton\.me\?subject=Removal%20request&body=/);
+    await expect(page.locator('pre')).toContainText('Pages to remove (one link per line):');
+    await expect(page.getByRole('link', { name: 'Open in your email app' })).toHaveAttribute('href', /^mailto:/);
+  });
 });

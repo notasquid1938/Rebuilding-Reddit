@@ -2,6 +2,7 @@
 // Never import this file from client components.
 import connectToDatabase from '@/db';
 import { queryCache } from '@/lib/cache';
+import { getRemovals, isPostRemoved, withoutRemovedPosts, scrubComments } from '@/lib/removals';
 
 const TABLE_CACHE_MS = 5 * 60 * 1000;
 const tableCache = {};
@@ -157,40 +158,57 @@ export function normalizeComment(row) {
 export const WIDE_TABLES = 32;
 const WIDE_QUERY_LIMIT = 2;
 const WIDE_QUERY_WAIT_MS = 15000;
-let wideRunning = 0;
-const wideQueue = [];
 
 export class BusyError extends Error {}
 
-function acquireWide() {
-  if (wideRunning < WIDE_QUERY_LIMIT) {
-    wideRunning++;
-    return Promise.resolve();
-  }
-  return new Promise((resolve, reject) => {
-    const waiter = { resolve };
-    waiter.timer = setTimeout(() => {
-      wideQueue.splice(wideQueue.indexOf(waiter), 1);
-      reject(new BusyError('Too many wide queries'));
-    }, WIDE_QUERY_WAIT_MS);
-    wideQueue.push(waiter);
-  });
+// Lets `limit` callers through at once; the rest queue, and any still waiting
+// after `waitMs` give up with a BusyError
+export function createGate(limit, waitMs, message) {
+  let running = 0;
+  const queue = [];
+  const acquire = () => {
+    if (running < limit) {
+      running++;
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const waiter = { resolve };
+      waiter.timer = setTimeout(() => {
+        queue.splice(queue.indexOf(waiter), 1);
+        reject(new BusyError(message));
+      }, waitMs);
+      queue.push(waiter);
+    });
+  };
+  const release = () => {
+    const next = queue.shift();
+    if (next) {
+      clearTimeout(next.timer);
+      next.resolve(); // the slot passes straight to the next waiter
+    } else {
+      running--;
+    }
+  };
+  return {
+    acquire,
+    release,
+    async run(fn) {
+      await acquire();
+      try {
+        return await fn();
+      } finally {
+        release();
+      }
+    },
+  };
 }
 
-function releaseWide() {
-  const next = wideQueue.shift();
-  if (next) {
-    clearTimeout(next.timer);
-    next.resolve(); // the slot passes straight to the next waiter
-  } else {
-    wideRunning--;
-  }
-}
+const wideGate = createGate(WIDE_QUERY_LIMIT, WIDE_QUERY_WAIT_MS, 'Too many wide queries');
 
 // Run a query with a per-statement timeout so one expensive request can't
 // pin a pool connection indefinitely. `wide` marks queries over many months.
 export async function timedQuery(text, params, timeoutMs = 20000, { wide = false } = {}) {
-  if (wide) await acquireWide();
+  if (wide) await wideGate.acquire();
   try {
     const db = await connectToDatabase();
     const client = await db.connect();
@@ -204,7 +222,7 @@ export async function timedQuery(text, params, timeoutMs = 20000, { wide = false
       client.release();
     }
   } finally {
-    if (wide) releaseWide();
+    if (wide) wideGate.release();
   }
 }
 
@@ -366,7 +384,7 @@ export function rollupPage(rows, offset, limit, maxDepth = MAX_ROLLUP_DEPTH) {
 }
 
 // Full list rows for (month, id) pairs, in the order given
-async function postsByIds(entries) {
+export async function postsByIds(entries) {
   if (entries.length === 0) return [];
   const tables = new Map((await getSubmissionTables()).map((t) => [t.month, t]));
   const byMonth = new Map();
@@ -391,10 +409,12 @@ async function postsByIds(entries) {
 // change in a way that matters: the loader adds a month at most daily
 const HOUR = 60 * 60 * 1000;
 
-export function queryPosts({ startDate, endDate, subreddit, author, sort = 'top', limit = 25, offset = 0 }) {
+// Removed posts are left out after the cache, so a removal applies at once
+export async function queryPosts({ startDate, endDate, subreddit, author, sort = 'top', limit = 25, offset = 0 }) {
   const args = { startDate, endDate, subreddit, author, sort, limit, offset };
   const key = `posts:${[startDate, endDate, subreddit, author, sort, limit, offset].join('|')}`;
-  return queryCache.cached(key, HOUR, () => loadPosts(args));
+  const [posts, removals] = await Promise.all([queryCache.cached(key, HOUR, () => loadPosts(args)), getRemovals()]);
+  return withoutRemovedPosts(removals, posts);
 }
 
 async function loadPosts({ startDate, endDate, subreddit, author, sort, limit, offset }) {
@@ -461,7 +481,14 @@ export async function firstFeedPage(query, limit) {
     queryPosts({ ...query, limit, offset: 0 }).catch(() => null),
     new Promise((resolve) => setTimeout(resolve, FIRST_PAGE_WAIT_MS, null)),
   ]);
-  return posts && { key: JSON.stringify(query), posts: [...posts], truncated: Boolean(posts.truncated) };
+  return (
+    posts && {
+      key: JSON.stringify(query),
+      posts: [...posts],
+      truncated: Boolean(posts.truncated),
+      removed: posts.removed || 0,
+    }
+  );
 }
 
 // Reddit ids are sequential base-36 numbers, so post_id_ranges narrows a
@@ -482,9 +509,24 @@ async function tablesForId(tables, id) {
   return tables.filter((t) => names.has(t.name) || !summarised.has(t.name));
 }
 
-// Missing ids are remembered briefly, so a newly loaded month's posts show up soon
-export function getPostById(id) {
-  return queryCache.cached(`post:${id}`, (post) => (post ? 24 * HOUR : 10 * 60 * 1000), () => loadPostById(id));
+// Missing ids are remembered briefly, so a newly loaded month's posts show up
+// soon. A removed post is reported as missing (isThreadRemoved tells them apart).
+export async function getPostById(id) {
+  const [post, removals] = await Promise.all([
+    queryCache.cached(`post:${id}`, (found) => (found ? 24 * HOUR : 10 * 60 * 1000), () => loadPostById(id)),
+    getRemovals(),
+  ]);
+  return isPostRemoved(removals, post) ? null : post;
+}
+
+// Whether a thread was taken off the site on request: the post itself, or the
+// account that posted it
+export async function isThreadRemoved(id) {
+  const removals = await getRemovals();
+  if (removals.posts.has(String(id).toLowerCase())) return true;
+  if (removals.users.size === 0) return false;
+  const post = await queryCache.cached(`post:${id}`, (found) => (found ? 24 * HOUR : 10 * 60 * 1000), () => loadPostById(id));
+  return isPostRemoved(removals, post);
 }
 
 async function loadPostById(id) {
@@ -508,8 +550,12 @@ function addMonths(month, count) {
 // A thread whose post no dump has but whose comments were archived: its id,
 // month and community, read from one of the comments. null if no comment
 // mentions it either.
-export function getMissingPost(id) {
-  return queryCache.cached(`missing:${id}`, (post) => (post ? 24 * HOUR : 10 * 60 * 1000), () => loadMissingPost(id));
+export async function getMissingPost(id) {
+  const [post, removals] = await Promise.all([
+    queryCache.cached(`missing:${id}`, (found) => (found ? 24 * HOUR : 10 * 60 * 1000), () => loadMissingPost(id)),
+    getRemovals(),
+  ]);
+  return post && removals.posts.has(id.toLowerCase()) ? null : post;
 }
 
 async function loadMissingPost(id) {
@@ -589,10 +635,26 @@ async function fetchChildren(tables, parentIds) {
 
 // Fetch comments below `rootFullnames` (t3_ or t1_ ids) down to `depth` levels.
 // Nodes at the bottom get `more: true` when they have unloaded children.
-export function fetchCommentTree(tables, rootFullnames, { depth = 4, limit, offset = 0, sort = 'top' } = {}) {
+export async function fetchCommentTree(tables, rootFullnames, { depth = 4, limit, offset = 0, sort = 'top' } = {}) {
   const key = `comments:${tables.map((t) => t.name).join(',')}|${rootFullnames.join(',')}|${depth}|${limit}|${offset}|${sort}`;
-  return queryCache.cached(key, HOUR, () => loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }));
+  const [comments, removals] = await Promise.all([
+    queryCache.cached(key, HOUR, () =>
+      commentGate.run(() => loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }))
+    ),
+    getRemovals(),
+  ]);
+  // Removed comments are blanked after the cache, so a removal applies at once
+  return scrubComments(removals, comments);
 }
+
+// A thread's comments are read from several month tables on the archive hard
+// disk, a few dozen scattered reads each. When requests arrive faster than
+// the disk can answer (a scraper, or the disk's night-time cap), lookups
+// beyond these few give up after a short wait instead of all queueing at the
+// disk until every one of them hits the statement timeout.
+const COMMENT_LOOKUP_LIMIT = 4;
+const COMMENT_LOOKUP_WAIT_MS = 3000;
+const commentGate = createGate(COMMENT_LOOKUP_LIMIT, COMMENT_LOOKUP_WAIT_MS, 'Too many comment lookups');
 
 async function loadCommentTree(tables, rootFullnames, { depth, limit, offset, sort }) {
   const order = COMMENT_ORDER[sort] || COMMENT_ORDER.top;
@@ -831,6 +893,15 @@ async function edgePostDate(tables, author, fn) {
 // month picked in proportion to how much the community posted then. Both
 // tables are small, so this never waits on the monthly tables' disk.
 export async function randomPostId(subreddit) {
+  const removals = await getRemovals();
+  for (let tries = 0; tries < 5; tries++) {
+    const id = await pickRandomPostId(subreddit);
+    if (!id || !removals.posts.has(id)) return id;
+  }
+  return null;
+}
+
+async function pickRandomPostId(subreddit) {
   if (!subreddit) {
     if (!(await hasTable('top_posts'))) return null;
     const { rows } = await timedQuery(

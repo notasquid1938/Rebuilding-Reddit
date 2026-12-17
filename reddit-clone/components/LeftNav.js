@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import SubredditIcon from './SubredditIcon';
 import {
-  HomeIcon, CalendarIcon, ChevronDownIcon, ChevronUpIcon, ArchiveIcon, CodeIcon, ExternalIcon, BookmarkIcon, ShuffleIcon,
+  HomeIcon, CalendarIcon, ChevronDownIcon, ChevronUpIcon, ArchiveIcon, CodeIcon, ExternalIcon, BookmarkIcon, ShuffleIcon, MailIcon,
 } from './Icons';
 import { useAvailableMonths, useRecentCommunities } from '@/lib/hooks';
 import { isSort } from '@/lib/sorts';
@@ -112,6 +112,9 @@ const LeftNav = ({ open, onClose }) => {
           </NavItem>
           <NavItem href="https://academictorrents.com/details/9c263fc85366c1ef8f5bb9da0203f4c8c8db75f4" icon={<ArchiveIcon />} external>
             Pushshift dumps
+          </NavItem>
+          <NavItem href="/removals" icon={<MailIcon />} active={router.pathname === '/removals'}>
+            Removal requests
           </NavItem>
         </Section>
 

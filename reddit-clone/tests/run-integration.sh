@@ -56,7 +56,10 @@ export DATA_DIR="$WORK/data"
 "$PYTHON" subreddits_loader.py
 cat scripts/site_tables.sql scripts/build_subreddit_metadata.sql | psql -q -v ON_ERROR_STOP=1 2>&1 | grep -v NOTICE || true
 psql -q -v ON_ERROR_STOP=1 -c 'CALL build_author_months()' 2>&1 | grep -v NOTICE || true
+printf '%s\n' https://redditrebuilt.com/Thread/b0r1 'https://redditrebuilt.com/Thread/b001#t1_k006' \
+  https://www.reddit.com/user/RemovedUser/ | "$PYTHON" scripts/removals.py --ref fixtures | psql -q -v ON_ERROR_STOP=1
 "$PYTHON" tests/fixtures/load_recovered_comments.py
+"$PYTHON" comment_authors.py
 
 echo "--- Loader tests"
 INTEGRATION=1 "$PYTHON" -m pytest tests/python -q -p no:cacheprovider

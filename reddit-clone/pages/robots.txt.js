@@ -4,7 +4,9 @@ import { SITE_URL } from '@/lib/site';
 // A crawler follows only the group naming it, so each named group repeats
 // what it may fetch. /stats/ is the visitor-analytics script and beacon:
 // Googlebot ran it on every page it rendered, spending crawl budget on
-// beacons Umami drops anyway
+// beacons Umami drops anyway. A user's comment list (noindex) reads the
+// archive disk for every page, and its comments are crawlable on their threads
+const PRIVATE = ['Disallow: /stats/', 'Disallow: /User/*/comments'];
 
 // Crawler slowed to a page every 5 seconds: it fetched ~7 pages a second
 // from the archive disk, slowing the site for everyone
@@ -34,11 +36,11 @@ const BLOCKED = [
 ];
 
 const RULES = [
-  ...SLOWED.flatMap((agent) => [`User-agent: ${agent}`, 'Crawl-delay: 5', 'Allow: /', 'Disallow: /stats/', '']),
+  ...SLOWED.flatMap((agent) => [`User-agent: ${agent}`, 'Crawl-delay: 5', 'Allow: /', ...PRIVATE, '']),
   ...BLOCKED.flatMap((agent) => [`User-agent: ${agent}`, 'Disallow: /', '']),
   'User-agent: *',
   'Allow: /',
-  'Disallow: /stats/',
+  ...PRIVATE,
   '',
 ];
 

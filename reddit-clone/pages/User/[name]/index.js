@@ -3,9 +3,10 @@ import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
 import Feed, { PAGE_SIZE } from '@/components/Feed';
 import FeedControls from '@/components/FeedControls';
-import UserAvatar from '@/components/UserAvatar';
+import UserHeader from '@/components/UserHeader';
 import { UserCard, SidebarFooter } from '@/components/Sidebar';
 import { PostSkeleton } from '@/components/PostCard';
+import RemovedNotice from '@/components/RemovedNotice';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { USER_SORTS, sortFromQuery, withSort } from '@/lib/sorts';
 import styles from '@/styles/Profile.module.css';
@@ -18,13 +19,24 @@ const feedQueryFor = (name, query) => ({ author: name, sort: sortFromQuery(query
 // are in the HTML
 export async function getServerSideProps({ params, query, res }) {
   const { firstFeedPage } = await import('@/lib/submissions');
+  const { getRemovals, isUserRemoved } = await import('@/lib/removals');
   const name = params.name;
+  if (isUserRemoved(await getRemovals(), name)) {
+    res.statusCode = 410;
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return { props: { removed: true } };
+  }
   const firstPage = AUTHOR_RE.test(name) ? await firstFeedPage(feedQueryFor(name, query), PAGE_SIZE) : null;
   res.setHeader('Cache-Control', 'public, s-maxage=3600');
   return { props: { firstPage } };
 }
 
-function UserPage({ firstPage }) {
+function UserPage({ firstPage, removed }) {
+  if (removed) return <RemovedNotice what="user page" />;
+  return <UserProfile firstPage={firstPage} />;
+}
+
+function UserProfile({ firstPage }) {
   const router = useRouter();
   const { name } = router.query;
   const sort = sortFromQuery(router.query, 'new', USER_SORTS);
@@ -54,22 +66,7 @@ function UserPage({ firstPage }) {
         <p className={styles.notice}>That isn&apos;t a valid Reddit username.</p>
       ) : (
         <>
-          <div className={styles.userHeader}>
-            <UserAvatar name={name} size={72} />
-            <div className={styles.headerText}>
-              <h1 className={styles.headerTitle}>{name}</h1>
-              <p className={styles.headerSub}>u/{name}</p>
-            </div>
-          </div>
-
-          <nav className={styles.tabs} aria-label="Profile sections">
-            <span className={`${styles.tab} ${styles.tabActive}`} aria-current="page">
-              Posts
-            </span>
-            <span className={`${styles.tab} ${styles.tabDisabled}`} title="Browsing a user's comments isn't supported yet">
-              Comments
-            </span>
-          </nav>
+          <UserHeader name={name} tab="posts" />
 
           <FeedControls sort={sort} sorts={USER_SORTS} onSortChange={setSort} />
           <hr />

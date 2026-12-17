@@ -1,0 +1,144 @@
+/* ---------- A user's comments (user page Comments tab) ---------- */
+.comment {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--text-weak);
+}
+
+.community {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.community:hover span,
+.threadTitle:hover {
+  color: var(--link);
+}
+
+.threadTitle {
+  min-width: 0;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.dot {
+  margin: 0 2px;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-weak);
+}
+
+.author {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.op {
+  color: var(--link);
+  font-weight: 700;
+}
+
+.body {
+  padding: 4px 0 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 0 -6px;
+  color: var(--text-weak);
+}
+
+.open {
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--text-weak);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.open:hover {
+  background: var(--bg-secondary);
+  color: var(--text-strong);
+}
+
+.note,
+.count {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-weak);
+}
+
+.note {
+  padding: 8px 12px;
+  border-radius: var(--radius-card);
+  background: var(--bg-sidebar-card);
+}
+
+.placeholder {
+  padding: 24px 0;
+  color: var(--text-weak);
+}
+
+.emptyState {
+  padding: 32px 24px;
+  border-radius: var(--radius-card);
+  background: var(--bg-sidebar-card);
+  text-align: center;
+  color: var(--text-weak);
+}
+
+.emptyState p {
+  margin: 0;
+}
+
+.emptyTitle {
+  margin-bottom: 4px !important;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.more {
+  display: block;
+  width: 100%;
+  margin: 16px 0;
+  height: 40px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--bg-secondary);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.placeholder .more {
+  display: inline;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.more:hover {
+  background: var(--bg-secondary-hover);
+}

@@ -108,6 +108,9 @@ run_cycle() {
   if [ "${LOAD_COMMENTS:-0}" = "1" ]; then
     python3 -u /app/dump_loader.py comments
   fi
+  # Where each author's comments are, for user pages (comment_authors.py):
+  # new and reloaded months; it waits out quiet hours itself
+  python3 -u /app/comment_authors.py
 
   # Second icon pass covers communities that first appeared in the new months
   wait "$icons_pid"
