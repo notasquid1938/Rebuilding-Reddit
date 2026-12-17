@@ -101,9 +101,9 @@ const UserComments = ({ name }) => {
     <section aria-label={`Comments by u/${name}`}>
       {partial && (
         <p className={styles.note}>
-          Comments are still being indexed
-          {coverage.since ? `: this list covers ${monthLabel(coverage.since)} onward so far` : ''}, so some of u/
-          {name}&apos;s older comments may not show yet.
+          {coverage.since
+            ? `Comments are still being indexed: this list covers ${monthLabel(coverage.since)} onward so far, so some of u/${name}'s older comments may not show yet.`
+            : `Comments are still being indexed, so some of u/${name}'s comments may not show yet.`}
         </p>
       )}
       {total > 0 && (
