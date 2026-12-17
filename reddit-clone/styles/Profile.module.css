@@ -95,14 +95,15 @@
   color: var(--text-weak);
 }
 
-.tabActive {
-  background: var(--bg-secondary);
+.tab:hover {
+  background: var(--bg-hover);
   color: var(--text-strong);
 }
 
-.tabDisabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.tabActive,
+.tabActive:hover {
+  background: var(--bg-secondary);
+  color: var(--text-strong);
 }
 
 .notice {

@@ -10,6 +10,7 @@ describe('linkTarget', () => {
     expect(linkTarget('/r/u_Far-Glass/')).toEqual({ local: '/r/u_Far-Glass' });
     expect(linkTarget('/u/spez')).toEqual({ local: '/User/spez' });
     expect(linkTarget('https://reddit.com/user/spez/')).toEqual({ local: '/User/spez' });
+    expect(linkTarget('/u/spez/comments')).toEqual({ local: '/User/spez/comments' });
   });
 
   it('sends other host-less paths to Reddit, where they were written for', () => {
@@ -58,6 +59,8 @@ describe('archivedPath', () => {
     expect(archivedPath('https://www.reddit.com/r/pics/top/?t=all')).toBe('/r/pics');
     expect(archivedPath('https://www.reddit.com/user/spez/submitted/')).toBe('/User/spez');
     expect(archivedPath('reddit.com/u/spez')).toBe('/User/spez');
+    expect(archivedPath('https://www.reddit.com/user/spez/comments/')).toBe('/User/spez/comments');
+    expect(archivedPath('https://redditrebuilt.com/User/spez/comments')).toBe('/User/spez/comments');
   });
 
   it('refuses links only Reddit can resolve and anything that is not Reddit', () => {

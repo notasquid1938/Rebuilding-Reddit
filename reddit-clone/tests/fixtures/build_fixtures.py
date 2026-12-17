@@ -115,6 +115,12 @@ COMMENTS = {
                 link_id='t3_c0zz', subreddit='programming'),
         comment('m102', 't1_m101', 'Reply under the missing post', 'liam', 3, ts(2006, 1, 8, 1),
                 link_id='t3_c0zz', subreddit='programming'),
+        # carol's comments across two months, for user pages; stored out of
+        # time order, which the list must not follow
+        comment('m003', 't3_c001', 'Second thought on the January winner', 'carol', 4, ts(2006, 1, 7),
+                link_id='t3_c001', subreddit='programming'),
+        comment('m002', 't3_c001', 'First thought on the January winner', 'carol', 6, ts(2006, 1, 6),
+                link_id='t3_c001', subreddit='programming'),
     ],
 }
 

@@ -8,7 +8,7 @@ The website copies Reddit's current interface:
 - **Home feed**: posts for any date range sorted by Top, Controversial, Most comments, New or Old, with infinite scroll and a "browse by year" sidebar
 - **Communities** (`/r/<name>`): banner, icon, description, sidebar text, member count and the community's posts in the same sorts, including communities that were later banned or made private
 - **Threads** (`/Thread/<id>`): full post, markdown, images, YouTube embeds, NSFW/spoiler blurring and threaded comments sorted by Top, New, Old or Controversial
-- **User pages** (`/User/<name>`): every archived post by an account, in any of the feed sorts
+- **User pages** (`/User/<name>`): every archived post by an account, in any of the feed sorts, and a Comments tab (`/User/<name>/comments`) with every archived comment, newest first
 - **Search**: community autocomplete across every subreddit in the archive
 - **Controversial** is estimated: the dumps have no downvotes, so posts rank by how many comments they drew for their net score. Comments use the controversiality flag Reddit recorded
 - **Dark mode**, mobile layout and Reddit-style URLs: swap `reddit.com` for the site's domain in any `/r/<sub>/comments/<id>/…`, `/u/<name>` or `/user/<name>` link and it opens the archived copy
@@ -180,6 +180,8 @@ redditrebuilt.com {
 | `top_posts` | Top 1000 posts of each month |
 | `feed_rollup` | Each community's (and the front page's) leading posts per month for every sort |
 | `author_months` | The months each author posted in, so user pages read only those months. Built once by `build_author_months()` (~20 GB for the full archive; up to ~40 GB of staging on the archive disk while it runs), then kept current as months load |
+| `comment_authors` | Where each account's comments are: per author and month, the row locations (ctids) of their comments in `rc_YYYY_MM`, newest first, for the user page Comments tab. Partitioned by year (`comment_authors_yYYYY`). Built by `comment_authors.py`, which reads every comment month once (run by the loader after the comments; it waits out quiet hours) |
+| `comment_author_builds` | Each comment month in `comment_authors`, with the table's file (`relfilenode`) when it was built. **Rewriting a comment table (reload, `VACUUM FULL`, `CLUSTER`, `SET TABLESPACE`) moves its rows**: the website skips that month until `comment_authors.py` rebuilds it |
 | `site_builds` | One-off builds that have finished (the website uses `author_months` only once it's listed here) |
 | `subreddits_metadata` | Per-subreddit totals and first/last active month (search, community stats) |
 | `subreddit_about` | About pages: title, descriptions, members, creation date, icon/banner URLs |

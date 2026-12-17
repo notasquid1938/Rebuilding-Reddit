@@ -9,8 +9,8 @@ function localHref(href) {
   if (m) return `/Thread/${m[1].toLowerCase()}`;
   m = /^\/r\/(u_[A-Za-z0-9_-]+|[A-Za-z0-9_.]+)\/?$/.exec(path);
   if (m) return `/r/${m[1]}`;
-  m = /^\/u(?:ser)?\/([A-Za-z0-9_-]+)\/?$/.exec(path);
-  if (m) return `/User/${m[1]}`;
+  m = /^\/u(?:ser)?\/([A-Za-z0-9_-]+)(\/comments)?\/?$/.exec(path);
+  if (m) return `/User/${m[1]}${m[2] || ''}`;
   return null;
 }
 
@@ -43,8 +43,8 @@ export function archivedPath(input) {
   if (m) return `/Thread/${m[1].toLowerCase()}`;
   const thread = /^\/Thread\/([a-z0-9]+)\/?$/i.exec(path);
   if (thread) return `/Thread/${thread[1].toLowerCase()}`;
-  const user = /^\/(?:u|user|User)\/([A-Za-z0-9_-]+)(?:\/[^/]*)?\/?$/.exec(path);
-  if (user) return `/User/${user[1]}`;
+  const user = /^\/(?:u|user|User)\/([A-Za-z0-9_-]+)(?:\/([^/]*))?\/?$/.exec(path);
+  if (user) return `/User/${user[1]}${user[2]?.toLowerCase() === 'comments' ? '/comments' : ''}`;
   if (/^\/r\/[^/]+\/s\//.test(path)) return null;
   const community = /^\/r\/(u_[A-Za-z0-9_-]+|[A-Za-z0-9_.]+)(?:\/|$)/.exec(path);
   return community ? `/r/${community[1]}` : null;

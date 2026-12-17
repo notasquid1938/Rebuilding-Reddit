@@ -225,6 +225,13 @@ test.describe('Reddit-style URLs', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('alice');
     });
   }
+
+  for (const path of ['/u/alice/comments', '/user/alice/comments']) {
+    test(path, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByText('Reply from OP')).toBeVisible();
+    });
+  }
 });
 
 test.describe('Community', () => {
@@ -288,6 +295,33 @@ test.describe('User', () => {
     await expect(page.getByText('Dec 10, 2005')).toBeVisible();
     await expect(page.getByText('Months with posts')).toBeVisible();
     await expect(page.getByText('Post karma')).toHaveCount(0);
+  });
+
+  test("the Comments tab lists the user's comments, newest first, linked to their threads", async ({ page }) => {
+    await page.goto('/User/carol');
+    await page.getByRole('link', { name: 'Comments', exact: true }).click();
+    await expect(page).toHaveURL(/\/User\/carol\/comments$/);
+    await expect(page.getByRole('link', { name: 'Comments', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    await expect(page.getByText('3 archived comments, newest first')).toBeVisible();
+    const bodies = page.locator('article');
+    await expect(bodies).toHaveCount(3);
+    await expect(bodies.nth(0)).toContainText('Second thought on the January winner');
+    await expect(bodies.nth(0)).toContainText('r/programming');
+    await expect(bodies.nth(2)).toContainText('First top-level comment');
+    await expect(page.getByText('still being indexed')).toHaveCount(0);
+    await bodies.nth(2).getByRole('link', { name: 'Open in thread' }).click();
+    await expect(page).toHaveURL(new RegExp(`/Thread/${FIXTURE.topPost.id}#t1_k001$`));
+    await expect(page.locator('#t1_k001')).toBeVisible();
+  });
+
+  test('the Comments tab of an account without comments says so', async ({ page }) => {
+    await page.goto('/User/alice/comments');
+    await expect(page.getByText('Reply from OP')).toBeVisible();
+    await page.goto('/User/nobody_here/comments');
+    await expect(page.getByText('No archived comments')).toBeVisible();
+    await page.getByRole('link', { name: 'Posts', exact: true }).click();
+    await expect(page).toHaveURL(/\/User\/nobody_here$/);
   });
 
   test('top sort', async ({ page }) => {
@@ -683,6 +717,9 @@ test.describe('Removed on request', () => {
   test("a removed user's page says so with HTTP 410", async ({ page }) => {
     const response = await page.goto('/User/RemovedUser');
     expect(response.status()).toBe(410);
+    expect((await page.goto('/User/RemovedUser/comments')).status()).toBe(410);
+    await expect(page.getByText('This user page has been removed')).toBeVisible();
+    await page.goto('/User/RemovedUser');
     await expect(page.getByText('This user page has been removed')).toBeVisible();
     await page.getByRole('link', { name: 'How removal requests work' }).click();
     await expect(page).toHaveURL(/\/removals$/);

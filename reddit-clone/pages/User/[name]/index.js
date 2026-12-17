@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import Layout from '@/components/Layout';
 import Feed, { PAGE_SIZE } from '@/components/Feed';
 import FeedControls from '@/components/FeedControls';
-import UserAvatar from '@/components/UserAvatar';
+import UserHeader from '@/components/UserHeader';
 import { UserCard, SidebarFooter } from '@/components/Sidebar';
 import { PostSkeleton } from '@/components/PostCard';
 import RemovedNotice from '@/components/RemovedNotice';
@@ -66,22 +66,7 @@ function UserProfile({ firstPage }) {
         <p className={styles.notice}>That isn&apos;t a valid Reddit username.</p>
       ) : (
         <>
-          <div className={styles.userHeader}>
-            <UserAvatar name={name} size={72} />
-            <div className={styles.headerText}>
-              <h1 className={styles.headerTitle}>{name}</h1>
-              <p className={styles.headerSub}>u/{name}</p>
-            </div>
-          </div>
-
-          <nav className={styles.tabs} aria-label="Profile sections">
-            <span className={`${styles.tab} ${styles.tabActive}`} aria-current="page">
-              Posts
-            </span>
-            <span className={`${styles.tab} ${styles.tabDisabled}`} title="Browsing a user's comments isn't supported yet">
-              Comments
-            </span>
-          </nav>
+          <UserHeader name={name} tab="posts" />
 
           <FeedControls sort={sort} sorts={USER_SORTS} onSortChange={setSort} />
           <hr />

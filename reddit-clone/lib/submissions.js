@@ -384,7 +384,7 @@ export function rollupPage(rows, offset, limit, maxDepth = MAX_ROLLUP_DEPTH) {
 }
 
 // Full list rows for (month, id) pairs, in the order given
-async function postsByIds(entries) {
+export async function postsByIds(entries) {
   if (entries.length === 0) return [];
   const tables = new Map((await getSubmissionTables()).map((t) => [t.month, t]));
   const byMonth = new Map();
