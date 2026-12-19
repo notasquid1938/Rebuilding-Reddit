@@ -86,6 +86,10 @@ def ensure_year_table(cur, year):
                              LIKE comment_authors,
                              CHECK (month >= {} AND month < {})){}""").format(
         sql.Identifier(table), sql.Literal(first), sql.Literal(end), tablespace_clause()))
+    # Months are written one after another, so this small index lets
+    # build_month find one month's rows without reading the whole year
+    cur.execute(sql.SQL('CREATE INDEX IF NOT EXISTS {} ON {} USING brin (month){}').format(
+        sql.Identifier(f'{table}_month'), sql.Identifier(table), tablespace_clause()))
     return table
 
 

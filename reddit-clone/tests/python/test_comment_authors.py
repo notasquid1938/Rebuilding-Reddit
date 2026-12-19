@@ -86,8 +86,11 @@ def test_each_year_is_indexed_and_attached(db):
     db.execute("""SELECT p.relname FROM pg_inherits i JOIN pg_class p ON p.oid = i.inhrelid
                    WHERE i.inhparent = 'comment_authors'::regclass ORDER BY 1""")
     assert [r[0] for r in db.fetchall()] == ['comment_authors_y2005', 'comment_authors_y2006']
-    db.execute("SELECT indexdef FROM pg_indexes WHERE tablename = 'comment_authors_y2006'")
-    assert 'INCLUDE (comments)' in db.fetchone()[0]
+    db.execute("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'comment_authors_y2006'")
+    indexes = dict(db.fetchall())
+    assert set(indexes) == {'comment_authors_y2006_author', 'comment_authors_y2006_month'}
+    assert 'INCLUDE (comments)' in indexes['comment_authors_y2006_author']
+    assert 'USING brin (month)' in indexes['comment_authors_y2006_month']
     db.execute("SELECT authors, comments FROM comment_author_builds WHERE table_name = 'rc_2006_01'")
     assert db.fetchone() == (4, 5)
 
@@ -104,6 +107,15 @@ def test_a_rewritten_month_is_left_out_until_rebuilt(db):
     assert usable_months(db) == ['rc_2005_12', 'rc_2006_01']
     db.execute('SELECT author, month, count(*) FROM comment_authors GROUP BY 1, 2 HAVING count(*) > 1')
     assert db.fetchall() == []
+    assert indexed_lists(db) == expected_lists(db)
+
+
+def test_a_year_table_from_before_the_month_index_gets_one(db):
+    db.execute('DROP INDEX comment_authors_y2006_month')
+    db.execute('VACUUM FULL rc_2006_01')
+    run()
+    db.execute("SELECT to_regclass('comment_authors_y2006_month') IS NOT NULL")
+    assert db.fetchone() == (True,)
     assert indexed_lists(db) == expected_lists(db)
 
 
