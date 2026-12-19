@@ -84,13 +84,13 @@ const Comment = ({ comment, month, postId, opAuthor, sort, depth = 0 }) => {
           <>
             <Markdown className={styles.body}>{comment.body}</Markdown>
             <div className={styles.actions}>
-              <VoteButtons score={comment.score} size="sm" />
+              {!comment.removed && <VoteButtons score={comment.score} size="sm" />}
               {comment.controversial && (
                 <span className={styles.controversial} title="Controversial: lots of upvotes and downvotes">
                   †
                 </span>
               )}
-              <ShareButton path={`/Thread/${postId}#t1_${comment.id}`} size="sm" />
+              {!comment.removed && <ShareButton path={`/Thread/${postId}#t1_${comment.id}`} size="sm" />}
             </div>
 
             {replies?.length > 0 && (
@@ -132,6 +132,8 @@ const CommentSection = ({ post, initial = null }) => {
   const [status, setStatus] = useState(() => (initial ? (initial.available ? 'ready' : 'unavailable') : 'loading'));
   const [hasMore, setHasMore] = useState(() => initial?.comments.length === PAGE_SIZE);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Bumped by "Try again" to repeat a failed load
+  const [attempt, setAttempt] = useState(0);
   const served = useRef(Boolean(initial));
 
   useEffect(() => {
@@ -168,7 +170,7 @@ const CommentSection = ({ post, initial = null }) => {
     return () => {
       active = false;
     };
-  }, [post.id, post.month, page, sort]);
+  }, [post.id, post.month, page, sort, attempt]);
 
   const changeSort = (next) => {
     if (next === sort) return;
@@ -197,7 +199,14 @@ const CommentSection = ({ post, initial = null }) => {
 
       {status === 'loading' && <div className={styles.placeholder}>Loading comments…</div>}
 
-      {status === 'error' && <div className={styles.placeholder}>Comments couldn&apos;t be loaded right now.</div>}
+      {status === 'error' && (
+        <div className={styles.placeholder}>
+          Comments couldn&apos;t be loaded right now.{' '}
+          <button type="button" className={styles.loadMore} onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {status === 'unavailable' && (
         <div className={styles.emptyState}>

@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { checkRateLimit, getClientIp } from '../../middleware/rateLimit';
+import { IMGUR_EXTS, TTL, createImgurResolver } from '../../lib/imgur';
 
 // Runtime mount (see docker-compose.yml), deliberately excluded from build tracing
 const DATA_DIR = process.env.DATA_DIR || path.join(/*turbopackIgnore: true*/ process.cwd(), '../Data');
@@ -10,6 +11,7 @@ const CONTENT_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
 
 // Cache of image id -> archived file (or null when not archived)
 const imageCache = new Map();
+const resolveImgur = createImgurResolver();
 
 function findArchivedImage(imageId) {
   if (imageCache.has(imageId)) return imageCache.get(imageId);
@@ -26,8 +28,10 @@ function findArchivedImage(imageId) {
   return found;
 }
 
-// Serves an image from the local Imgur archive (Data/imgur/images/<id>.<ext>),
-// falling back to Imgur itself for images that haven't been archived.
+// Serves an image from the local Imgur archive (Data/imgur/images/<id>.<ext>)
+// when present. Otherwise it sends the browser to Imgur, or, for images Imgur
+// has removed, to the Wayback Machine's copy; with neither it answers 404 so
+// the page shows its "no longer available" box.
 export default async (req, res) => {
   // Rate limiting
   const ip = getClientIp(req);
@@ -41,9 +45,11 @@ export default async (req, res) => {
     return res.status(400).json({ error: 'Invalid image ID format' });
   }
   const [, imageId, requestedExt] = match;
+  const wanted = (requestedExt || '').toLowerCase();
+  const ext = IMGUR_EXTS.includes(wanted) ? wanted : 'jpg';
 
   try {
-    const archived = findArchivedImage(imageId);
+    const archived = ext !== 'mp4' && findArchivedImage(imageId);
     if (archived) {
       res.writeHead(200, {
         'Content-Type': CONTENT_TYPES[archived.ext],
@@ -52,9 +58,12 @@ export default async (req, res) => {
       return res.end(fs.readFileSync(/*turbopackIgnore: true*/ archived.path));
     }
 
-    const ext = requestedExt && CONTENT_TYPES[requestedExt.toLowerCase()] ? requestedExt.toLowerCase() : 'jpg';
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.redirect(302, `https://i.imgur.com/${imageId}.${ext}`);
+    const found = await resolveImgur(imageId, ext);
+    res.setHeader('Cache-Control', `public, max-age=${Math.round(TTL[found.kind] / 1000)}`);
+    if (found.kind === 'missing') {
+      return res.status(404).json({ error: 'Image no longer available' });
+    }
+    res.redirect(302, found.url);
   } catch (error) {
     console.error('Error fetching Image:', error);
     res.status(500).json({

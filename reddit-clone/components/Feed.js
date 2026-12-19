@@ -24,8 +24,8 @@ function buildUrl({ startDate, endDate, subreddit, author, sort }, page) {
 function startState(cacheKey, initial) {
   if (feedCache.has(cacheKey)) return feedCache.get(cacheKey);
   if (initial) {
-    const { posts, truncated } = initial;
-    return { posts, page: 1, done: truncated || posts.length < PAGE_SIZE, truncated };
+    const { posts, truncated, removed = 0 } = initial;
+    return { posts, page: 1, done: truncated || posts.length + removed < PAGE_SIZE, truncated };
   }
   return { posts: [], page: 0, done: false, truncated: false };
 }
@@ -53,13 +53,15 @@ const Feed = ({ query, initial = null, context = 'feed', emptyMessage = 'No post
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Failed to load posts');
       const truncated = response.headers.get('X-Feed-Truncated') === '1';
+      // A page short only because posts were removed on request isn't the last
+      const removed = parseInt(response.headers.get('X-Feed-Removed'), 10) || 0;
       setState((prev) => {
         const seen = new Set(prev.posts.map((p) => p.id));
         const fresh = data.filter((p) => !seen.has(p.id));
         return {
           posts: [...prev.posts, ...fresh],
           page: prev.page + 1,
-          done: truncated || data.length < PAGE_SIZE,
+          done: truncated || data.length + removed < PAGE_SIZE,
           truncated,
         };
       });

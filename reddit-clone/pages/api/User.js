@@ -1,5 +1,6 @@
 import { checkRateLimit, getClientIp } from '../../middleware/rateLimit';
 import { getUserStats, AUTHOR_RE, BusyError } from '@/lib/submissions';
+import { getRemovals, isUserRemoved } from '@/lib/removals';
 
 export default async function handler(req, res) {
   const ip = getClientIp(req);
@@ -13,6 +14,9 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (isUserRemoved(await getRemovals(), name)) {
+      return res.status(410).json({ error: 'Removed on request' });
+    }
     const stats = await getUserStats(name);
     if (!stats) return res.status(404).json({ error: 'No data' });
     res.setHeader('Cache-Control', 'public, max-age=3600');

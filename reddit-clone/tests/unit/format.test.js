@@ -96,7 +96,7 @@ describe('getMedia', () => {
   });
 
   it('plays imgur gifv as video', () => {
-    expect(link('https://i.imgur.com/abcde12.gifv')).toMatchObject({ type: 'video', src: 'https://i.imgur.com/abcde12.mp4' });
+    expect(link('https://i.imgur.com/abcde12.gifv')).toMatchObject({ type: 'video', src: '/api/ImgurImages?id=abcde12.mp4', poster: '/api/ImgurImages?id=abcde12.jpg' });
   });
 
   it('treats imgur albums as links', () => {

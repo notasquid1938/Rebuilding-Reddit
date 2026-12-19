@@ -32,9 +32,9 @@ def one(cur, query, params=None):
 def test_every_month_loaded_with_expected_counts(db):
     db.execute("SELECT file, rows_loaded, rows_failed FROM loader_state WHERE file LIKE 'R%' ORDER BY file")
     assert db.fetchall() == [
-        ('RC_2005-12.zst', 5, 0),
-        ('RC_2006-01.zst', 3, 0),
-        ('RS_2005-12.zst', 45, 2),  # the two malformed lines are counted, not loaded
+        ('RC_2005-12.zst', 7, 0),
+        ('RC_2006-01.zst', 5, 0),
+        ('RS_2005-12.zst', 47, 2),  # the two malformed lines are counted, not loaded
         ('RS_2006-01.zst', 32, 0),
         ('RS_2006-02.zst', 11, 0),
         ('RS_2010-06.zst', 6, 0),
@@ -96,16 +96,16 @@ def test_subreddit_monthly(db):
 def test_top_posts(db):
     db.execute("SELECT id FROM top_posts WHERE month = '2005-12-01' ORDER BY score DESC LIMIT 3")
     assert [r[0] for r in db.fetchall()] == ['b001', 'b002', 'b003']
-    assert one(db, 'SELECT count(*) FROM top_posts')[0] == 45 + 32 + 11 + 6
+    assert one(db, 'SELECT count(*) FROM top_posts')[0] == 47 + 32 + 11 + 6
 
 
 def test_feed_rollup_covers_every_month(db):
     assert one(db, "SELECT count(*) FROM feed_rollup WHERE subreddit = ''")[0] == len(MONTHS)
     assert one(db, "SELECT posts, kept, cardinality(ids) FROM feed_rollup WHERE subreddit = '' AND month = '2005-12-01'") \
-        == (45, 1000, 45)
+        == (47, 1000, 47)
     assert one(db, 'SELECT min(version) FROM feed_rollup')[0] == 2  # keeps community Top too
     db.execute("SELECT subreddit, posts FROM feed_rollup WHERE month = '2005-12-01' AND subreddit <> '' ORDER BY 1")
-    assert db.fetchall() == [('pics', 1), ('programming', 15), ('reddit.com', 16), ('science', 13)]
+    assert db.fetchall() == [('RemovalTest', 2), ('pics', 1), ('programming', 15), ('reddit.com', 16), ('science', 13)]
 
 
 def rollup_ids(db, subreddit):

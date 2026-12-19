@@ -69,6 +69,9 @@ SUBMISSIONS = {
         post('b004', 'Deleted author post', 'reddit.com', '[deleted]', '150', '1134000000.0'),
         post('b005', 'Locked stickied flaired post', 'programming', 'bob', 120, ts(2005, 12, 13),
              locked=True, stickied=True, edited=ts(2005, 12, 14), link_flair_text='Discussion'),
+        # Taken down on request (run-integration.sh lists them in removed_content)
+        post('b0r1', 'Post removed on request', 'RemovalTest', 'zed', 1, ts(2005, 12, 5)),
+        post('b0r2', 'Post by an account removed on request', 'RemovalTest', 'RemovedUser', 1, ts(2005, 12, 5)),
     ] + fillers('b', 40, ts(2005, 12, 1)),
     '2006-01': [
         post('c001', 'January winner', 'programming', 'alice', 4000, ts(2006, 1, 5)),
@@ -100,6 +103,9 @@ COMMENTS = {
         comment('k003', 't1_k002', 'Nested reply', 'dave', 5, ts(2005, 12, 10, 3)),
         comment('k004', 't3_b001', '[removed]', '[deleted]', 10, ts(2005, 12, 10, 4)),
         comment('k005', 't3_b001', 'A divisive take', 'frank', 2, ts(2005, 12, 10, 5), controversiality=1),
+        # Taken down on request: one by its id, one through its author's account
+        comment('k006', 't3_b001', 'Comment removed on request', 'zed', 1, ts(2005, 12, 10, 6)),
+        comment('k007', 't1_k001', 'Reply by an account removed on request', 'RemovedUser', 1, ts(2005, 12, 10, 7)),
     ],
     # Comments arrive in later months' dumps too
     '2006-01': [
@@ -109,6 +115,12 @@ COMMENTS = {
                 link_id='t3_c0zz', subreddit='programming'),
         comment('m102', 't1_m101', 'Reply under the missing post', 'liam', 3, ts(2006, 1, 8, 1),
                 link_id='t3_c0zz', subreddit='programming'),
+        # carol's comments across two months, for user pages; stored out of
+        # time order, which the list must not follow
+        comment('m003', 't3_c001', 'Second thought on the January winner', 'carol', 4, ts(2006, 1, 7),
+                link_id='t3_c001', subreddit='programming'),
+        comment('m002', 't3_c001', 'First thought on the January winner', 'carol', 6, ts(2006, 1, 6),
+                link_id='t3_c001', subreddit='programming'),
     ],
 }
 
@@ -172,6 +184,8 @@ SUBREDDIT_SNAPSHOTS = {
          'subreddit_type': 'public', 'retrieved_on': ts(2024, 1, 5)},
         {'display_name': 'u_alice', 'title': 'Profile subreddit', 'subscribers': 1},
         {'display_name': 'GoneSub', 'id': 'goneid', 'title': None, 'subscribers': None},
+        # Banned with archived posts: listed in the unavailable-communities sitemap
+        {'display_name': 'science', 'id': 'sciid', 'title': None, 'subscribers': None},
     ],
     # Newer snapshot: updated counts, icon since removed (must keep the old one)
     'subreddits_2025-01.zst': [
