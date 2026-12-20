@@ -1,17 +1,20 @@
 ## Rebuilding Reddit
-https://redditrebuilt.com/ (Might be down, not hosted often)
+https://redditrebuilt.com/
 
 Reddit Rebuilt is a self-hosted archive of Reddit: every post, comment and subreddit captured in the public Pushshift / [Arctic Shift](https://github.com/ArthurHeitmann/arctic_shift) dumps, from Reddit's launch in June 2005 to the newest published month. The archive is built from those dumps, so it also keeps everything users, moderators and Reddit later deleted.
 
 The website copies Reddit's current interface:
 
 - **Home feed**: posts for any date range sorted by Top, Controversial, Most comments, New or Old, with infinite scroll and a "browse by year" sidebar
-- **Communities** (`/r/<name>`): banner, icon, description, sidebar text, member count and the community's posts in the same sorts, including communities that were later banned or made private
-- **Threads** (`/Thread/<id>`): full post, markdown, images, YouTube embeds, NSFW/spoiler blurring and threaded comments sorted by Top, New, Old or Controversial
+- **Communities** (`/r/<name>`): banner, icon, description, sidebar text, member count, a posts-per-month chart and the community's posts in the same sorts, including communities that were later banned or made private
+- **Threads** (`/Thread/<id>`): full post, markdown, images, Reddit videos with sound, players for YouTube, RedGIFs, Streamable, Vimeo and Twitch clips, NSFW/spoiler blurring and threaded comments sorted by Top, New, Old or Controversial
+- **Removed Imgur images**: an image Imgur has deleted is shown from the Wayback Machine's copy when there is one
 - **User pages** (`/User/<name>`): every archived post by an account, in any of the feed sorts, and a Comments tab (`/User/<name>/comments`) with every archived comment, newest first
 - **Search**: community autocomplete across every subreddit in the archive
 - **Controversial** is estimated: the dumps have no downvotes, so posts rank by how many comments they drew for their net score. Comments use the controversiality flag Reddit recorded
-- **Dark mode**, mobile layout and Reddit-style URLs: swap `reddit.com` for the site's domain in any `/r/<sub>/comments/<id>/…`, `/u/<name>` or `/user/<name>` link and it opens the archived copy
+- **Dark mode**, mobile layout and Reddit-style URLs: swap `reddit.com` for the site's domain in any `/r/<sub>/comments/<id>/…`, `/u/<name>` or `/user/<name>` link and it opens the archived copy. `/open` does the same for a pasted link, and has a bookmarklet for the Reddit page you're on
+- **Extras**: posts saved in your browser (`/saved`), a random thread (`/random`) and keyboard shortcuts (press `?`)
+- **Removal requests** (`/removals`): how to ask for a post, comment or user page to be taken off the site
 
 ## How it works
 
@@ -20,6 +23,7 @@ flowchart LR
     AT["Academic Torrents<br/>(Arctic Shift / Watchful1 dumps)"] -->|fetch_dumps.py| Z[("Data/*.zst<br/>monthly dumps")]
     Z -->|dump_loader.py| PG[("PostgreSQL<br/>rs_YYYY_MM / rc_YYYY_MM")]
     IA["Internet Archive<br/>2006–2015 corpus"] -->|gapfill_loader.py| PG
+    SUP["2013 scrape and<br/>banned-community archives"] -->|supplements_loader.py| PG
     SS["Subreddit snapshots<br/>(about pages)"] -->|subreddits_loader.py| PG
     PG -->|scrape_icons.py| IC["Data/reddit/icons<br/>(append-only)"]
     CDN["Reddit CDN"] --> IC
@@ -46,11 +50,15 @@ The loader keeps the archive complete without supervision. Each cycle (every `RE
    - indexes are built, the table is made crash-safe (`SET LOGGED`), then swapped in atomically, so the site never shows a half-loaded month;
    - completed files are recorded in `loader_state`, so an interrupted run resumes where it stopped. Several months load in parallel.
 3. **Fill gaps** (`gapfill_loader.py`, once): adds posts that the monthly dumps lack from the [Full Reddit Submission Corpus (2006 thru August 2015)](https://archive.org/details/FullRedditSubmissionCorpus2006ThruAugust2015), Jason Baumgartner's original 2014–15 crawl (42.7 GB, ~200 million posts). Pushshift later re-collected those years after some communities had been banned, so the monthly dumps cut, for example, the communities banned in 2015 off at the end of 2013. The corpus is downloaded in the background and checked against its published SHA-256; then only posts whose id isn't archived in any month are added. They're kept in `rs_extra` and merged into their months, and merged again if a month is ever reloaded. A report of what was recovered is written to `Data/supplements/RS_full_corpus.report.json`. `python3 gapfill_loader.py check` is a dry run that only counts what would be recovered (`RS_full_corpus.check.json`).
+   - **Supplements** (`supplements_loader.py`, once): adds posts still missing from two more Internet Archive sources, an independent [crawl from mid-2013](https://archive.org/details/reddit_json_07-2013) and fan-made archives of communities Reddit later banned. They go through `rs_extra` in the same way.
    - **Saved thread pages** (`wayback_threads.py`, run by hand): for the communities named on its command line, lists the thread pages the Wayback Machine saved and fetches each one whose post no dump has, newest copy first. Old Reddit's pages mark every post and comment with its id, author, time and score, so the post goes into `rs_extra` and its comments into `rc_extra`; comments a comment month already has are skipped. It recovers communities banned before Pushshift collected them, such as r/fatpeoplehate's 2014–15 posts. Progress is kept per post, so a rerun only fetches what it hasn't tried. Run it in a one-off container from the loader image, e.g. `docker compose run --rm --no-deps loader python3 -u wayback_threads.py fatpeoplehate`.
    - A thread whose post no archive has but whose comments were archived still opens, as "This post wasn't archived" with its comments.
-4. **Refresh lookup tables** (`scripts/site_tables.sql`, `scripts/build_subreddit_metadata.sql`): per-month id ranges, post counts per subreddit and month, each month's top 1000 posts, and the subreddit search index. With these, a thread lookup touches one month instead of hundreds, community feeds skip months where the community had no posts, and unfiltered "Top" pages read a small table.
+4. **Refresh lookup tables** (`scripts/site_tables.sql`, `scripts/build_subreddit_metadata.sql`): per-month id ranges, post counts per subreddit and month, each month's top 1000 posts, and the subreddit search index. With these, a thread lookup touches one month instead of hundreds, community feeds skip months where the community had no posts, and unfiltered "Top" pages read a small table. The first run also builds `author_months`, which user pages read.
 5. **Subreddits** (`subreddits_loader.py`): loads the about page of every subreddit (title, description, sidebar, members, creation date, icon and banner URLs) from Arctic Shift's subreddit snapshots (2024-01 and 2025-01, about 22 million communities; `u_` profile subreddits are skipped). Newer snapshots win, but a value that later disappeared, such as the icon of a since-banned community, keeps its last known version.
 6. **Icons** (`scrape_icons.py`): downloads each community's icon into `Data/reddit/icons/`, starting with the communities that have the most posts. It is **append-only**: an icon already on disk is never replaced or removed, so a community deleted from Reddit keeps the icon scraped while it existed. Failed downloads are retried after 30 days.
+7. **Comments** (`dump_loader.py`, then `comment_authors.py`): comment months load after everything else, because they take days. `comment_authors.py` then indexes each new or reloaded month by author for the Comments tab of user pages.
+
+Steps 5 and 6 run alongside the others, and icons get a second pass at the end for communities that first appear in the new months.
 
 Everything is resumable. Stopping the containers, rebooting or killing a load mid-month loses nothing: the next cycle picks up where it stopped.
 
@@ -61,13 +69,14 @@ Everything is resumable. Stopping the containers, rebooting or killing a load mi
 - Docker with Compose
 - Disk space. The archive is large: the database takes roughly 2–3× the size of the compressed dumps:
 
-| Data (2005-06 → 2026-08) | Rows | Database size, site columns | Database size, all fields |
+| Data (as of December 2026) | Rows | Database size, site columns | Database size, all fields |
 | --- | --- | --- | --- |
-| Submissions | ~3.6 billion | ~2.5–3 TB | ~7 TB |
-| Comments | ~28 billion | ~3.3× the `.zst` size, ~10 TB | ~15 TB |
+| Submissions (from June 2005) | ~3.8 billion | ~2.6 TB | ~7 TB |
+| Comments (from December 2005) | ~28 billion | ~9 TB | ~15 TB |
+| Comments by author (`comment_authors`) | | ~0.3 TB (estimate) | |
 | Compressed dumps (downloads) | | ~1.2 TB posts, ~3 TB comments | |
 
-Submissions and comments are loaded with the columns the website uses. Comments load oldest month first until the disk would drop below `LOADER_MIN_FREE_GB`; the months that don't fit wait on disk and load on a later run once there is room.
+Submissions and comments are loaded with the columns the website uses. Comments load oldest month first until the disk would drop below `LOADER_MIN_FREE_GB`; the months that don't fit wait on disk and load on a later run once there is room. Each newly published month adds roughly 115 GB of comments.
 
 ### Running it
 
@@ -101,6 +110,7 @@ To put these on other disks, set paths in `reddit-clone/.env` (not tracked):
 | `PG_FAST_DIR` | `../pg_fast` | Directory behind the `fast_ssd` tablespace |
 | `LOADER_QUIET_HOURS` | (none) | Local hours the loader leaves the disks alone, e.g. `23-8`. Loads pause between chunks, and long steps (indexing a month, refreshing its lookup rows, building `author_months`) only start if they can finish first. The website keeps serving |
 | `LOADER_TZ` | `UTC` | Time zone of `LOADER_QUIET_HOURS`, e.g. `America/Chicago` |
+| `INDEXNOW_KEY` | (none) | Key for telling Bing and other search engines about pages (see [reddit-clone/README.md](reddit-clone/README.md#maintenance-scripts)) |
 
 ### Configuration
 
@@ -109,7 +119,7 @@ Set these on the `loader` service in `docker-compose.yml`:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `LOAD_COMMENTS` | `1` | `0` loads submissions only |
-| `FETCH_COMMENTS` | `0` | `1` also downloads comment months that aren't on disk (`0` loads only the ones already there) |
+| `FETCH_COMMENTS` | `1` | Also downloads comment months (`0` loads only the ones already on disk) |
 | `LOADER_MIN_FREE_GB` | `100` | A month only loads if the disk keeps this much free throughout; the rest wait for a later run (unset or `0` disables the check) |
 | `LOADER_COLUMNS` | `site` | `site` keeps only the fields the website shows (about ⅓ the size); `all` keeps every field in the dumps |
 | `DELETE_LOADED_DUMPS` | `submissions,comments` | Kinds whose `.zst` is deleted after a load with zero skipped rows, to save space |
@@ -117,6 +127,7 @@ Set these on the `loader` service in `docker-compose.yml`:
 | `LOADER_COMMENTS_WORKERS` | `2` | Comment months loaded in parallel (each saturates a hard disk more than a post month; overrides `LOADER_WORKERS`) |
 | `LOADER_TABLESPACE` | `archive_hdd` | Tablespace for loaded months (created on the `pg_archive` volume) |
 | `GAPFILL` | `1` | `0` skips the 2006–2015 gap-fill corpus |
+| `SUPPLEMENTS` | `1` | `0` skips the 2013 scrape and banned-community archives |
 | `REFRESH_HOURS` | `24` | How often to check for newly published months |
 | `ICON_RATE` | `20` | Icon downloads per second |
 
@@ -128,6 +139,18 @@ And on the `reddit-clone` (website) service:
 | `DATA_DIR` | `/Data` | Where icons (`reddit/icons/`) and archived Imgur images (`imgur/images/`) are read from |
 | `SITE_URL` | `https://redditrebuilt.com` | Absolute URLs in the sitemap and canonical links |
 | `QUERY_CACHE_MB` | `256` | Memory for cached feeds, threads, comments and user stats (`0` turns the cache off). Nothing is written to disk |
+
+### Removing content
+
+Removals hide content from the website without deleting it from the archive tables. `scripts/removals.py` turns the links in a request (site or Reddit links to threads, comments or user pages) into rows of `removed_content`:
+
+```bash
+cd reddit-clone
+python3 scripts/removals.py --ref "2026-12-15 request" links.txt | \
+  docker exec -i reddit-rebuilt-db psql -U postgres -d Reddit-Rebuilt -v ON_ERROR_STOP=1
+```
+
+Removed threads and user pages answer 410 Gone, so search engines drop them, and a removed comment stays in its thread without its author or text. Removing a user also hides all of that account's posts and comments. `--restore` undoes a removal. If you host your own copy, put your own address in `lib/removalRequests.js`; the `/removals` page shows it.
 
 ### Analytics
 
@@ -172,6 +195,7 @@ redditrebuilt.com {
 | `rs_YYYY_MM` | Submissions for one month. Indexed by `id`, `(subreddit, score)`, `(author, created_utc)` and `score` |
 | `rc_YYYY_MM` | Comments for one month. Indexed by `parent_id` and `link_id` |
 | `loader_state` | Every dump file loaded, with row and skipped-row counts |
+| `removed_content` | Posts, comments and accounts taken off the website on request. The archive tables keep the data |
 | `rs_extra` | Posts recovered by the gap-fill, the supplements and `wayback_threads.py`, with their month and source; merged into `rs_YYYY_MM` |
 | `rc_extra` | Comments recovered from saved thread pages (`wayback_threads.py`); the website reads it with the comment months |
 | `wayback_threads` | Each post `wayback_threads.py` tried, and whether a saved copy could be used |
@@ -209,14 +233,15 @@ npm run test:python      # loader unit tests (pytest; needs pytest, psycopg2, re
 npm run test:integration # everything below, against a throwaway database
 ```
 
-The integration run generates a miniature archive (`tests/fixtures/build_fixtures.py`), loads it into an empty `*_test` database with the real loaders, checks the result, then builds and starts the website and runs the Playwright API and browser tests (`tests/e2e/`) on desktop and mobile. Last, it runs the gap-fill on a miniature corpus and checks what it added. Without `POSTGRES_HOST` it starts its own `postgres:15` container; it refuses to touch a database whose name doesn't end in `_test`. Locally, `PW_CHANNEL=chrome` uses an installed Chrome instead of running `npx playwright install chromium`.
+The integration run generates a miniature archive (`tests/fixtures/build_fixtures.py`), loads it into an empty `*_test` database with the real loaders, checks the result, then builds and starts the website and runs the Playwright API and browser tests (`tests/e2e/`) on desktop and mobile. Last, it runs the gap-fill, the supplements and the Wayback Machine recovery on miniature data and checks what they added. Without `POSTGRES_HOST` it starts its own `postgres:15` container; it refuses to touch a database whose name doesn't end in `_test`. Locally, `PW_CHANNEL=chrome` uses an installed Chrome instead of running `npx playwright install chromium`.
 
 ## Long Term Goals
 - [x] Switch the database from MongoDB to PostgreSQL, so that anyone using *all* of Reddit's data doesn't hit a database bottleneck
 - [x] Keep the archive current automatically: the loader follows Arctic Shift's monthly releases
 - [x] A list of every subreddit ever, with about pages and icons, without the `u_` profile subreddits: built from Arctic Shift's subreddit snapshots (22M communities) with an append-only icon archive
-- [ ] Load every comment (~28 billion), which needs about 9 TB more storage
-- [ ] Rebuild Imgur using [Archive Team's Backups](https://archive.org/details/archiveteam_imgur) so that most image posts on Reddit stay viewable. Schema analysis suggests ~20% of all Reddit posts used an Imgur image, so it matters, even though the storage needed is enormous (746TB). The site already serves images from `Data/imgur/images/` when they're present and falls back to Imgur otherwise; `Data/imgur/` has the extraction scripts.
+- [x] Load every comment: ~28 billion, kept current as new months are published
+- [ ] Index every comment by author, so the Comments tab of user pages goes all the way back (in progress, newest months first)
+- [ ] Rebuild Imgur using [Archive Team's Backups](https://archive.org/details/archiveteam_imgur) so that most image posts on Reddit stay viewable. Schema analysis suggests ~20% of all Reddit posts used an Imgur image, so it matters, even though the storage needed is enormous (746TB). The site already serves images from `Data/imgur/images/` when they're present, and otherwise falls back to Imgur or, for images Imgur removed, the Wayback Machine; `Data/imgur/` has the extraction scripts.
 
 ## Credits
 
