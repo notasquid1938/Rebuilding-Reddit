@@ -103,11 +103,11 @@ export default function RemovalsPage() {
 
         <h2 id="data-requests">Data requests and research</h2>
         <p>
-          The same address is open for data requests and other research inquiries. If you need posts or comments from the
-          archive, please ask for them instead of scraping the site. Email{' '}
+          The same address is open for data requests and other research inquiries. Email{' '}
           <a href={dataMailto()}>{REMOVALS_EMAIL}</a> with the subject &ldquo;{DATA_SUBJECT}&rdquo; and say which
           communities and dates you need, and what the data is for.
         </p>
+        <p>Scraping the site is fine too, as long as you do it at a reasonable speed.</p>
       </div>
     </Layout>
   );
