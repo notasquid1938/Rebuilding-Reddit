@@ -36,6 +36,19 @@ def test_hash_only_read_from_zst_column():
     assert not any(first == '2025-02' for first, _, _ in parse_sources(DOWNLOAD_LINKS))
 
 
+def test_a_month_with_a_footnote_mark_is_found():
+    # Arctic Shift listed October 2026 as "2026-10 \*" (a note about its format)
+    link = f'[Academic Torrents](https://academictorrents.com/details/{H1})'
+    for month in (r'2026-10 \*', '2026-10*', '2026-10 **', '2026-10 †'):
+        assert parse_sources(f'| {month}        | {link} |   |') == [('2026-10', '2026-10', H1)]
+
+
+def test_a_torrent_of_something_else_is_not_a_month():
+    link = f'[Academic Torrents](https://academictorrents.com/details/{H1})'
+    assert parse_sources(f'| 2005-06 - 2023-12 top 40k subreddits | {link} |') == []
+    assert parse_sources(f'| 2026-10 subreddits | {link} |') == []
+
+
 def test_parse_sources_empty():
     assert parse_sources('nothing here') == []
 

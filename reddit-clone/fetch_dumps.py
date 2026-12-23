@@ -53,7 +53,9 @@ FALLBACK_SOURCES = [
     ('2026-08', 'f4848163a5fb650e4b15eee0202858447bca120a'),
 ]]
 
-ROW_RE = re.compile(r'^\|\s*(\d{4}-\d{2})(?:\s*-\s*(\d{4}-\d{2}))?\s*\|(.*)$')
+# A month may carry a footnote mark ("2026-10 \*"); any other text after it means
+# another kind of torrent ("2005-06 - 2023-12 top 40k subreddits")
+ROW_RE = re.compile(r'^\|\s*(\d{4}-\d{2})(?:\s*-\s*(\d{4}-\d{2}))?[\s\\*†‡]*\|(.*)$')
 HASH_RE = re.compile(r'academictorrents\.com/details/([0-9a-f]{40})')
 MAGNET_RE = re.compile(r'^(\d{4}-\d{2}) - (\d{4}-\d{2}) magnet link: `magnet:\?xt=urn:btih:([0-9a-f]{40})')
 
