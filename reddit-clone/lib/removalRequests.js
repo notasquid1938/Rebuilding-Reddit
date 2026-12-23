@@ -1,6 +1,7 @@
-// Where and how to ask for something to be taken off the site
+// Where and how to ask for something to be taken off the site, or for data
 export const REMOVALS_EMAIL = 'startforce3834@proton.me';
 export const REMOVAL_SUBJECT = 'Removal request';
+export const DATA_SUBJECT = 'Data request';
 
 export const REMOVAL_TEMPLATE = `Pages to remove (one link per line):
 https://redditrebuilt.com/Thread/abc123
@@ -14,3 +15,5 @@ How it relates to you: (for example: I posted it as u/ExampleName / I'm the pers
 
 export const removalMailto = () =>
   `mailto:${REMOVALS_EMAIL}?subject=${encodeURIComponent(REMOVAL_SUBJECT)}&body=${encodeURIComponent(REMOVAL_TEMPLATE)}`;
+
+export const dataMailto = () => `mailto:${REMOVALS_EMAIL}?subject=${encodeURIComponent(DATA_SUBJECT)}`;
