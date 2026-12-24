@@ -3,7 +3,14 @@ import Head from 'next/head';
 import Layout from '@/components/Layout';
 import { SidebarFooter } from '@/components/Sidebar';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
-import { REMOVALS_EMAIL, REMOVAL_SUBJECT, REMOVAL_TEMPLATE, removalMailto } from '@/lib/removalRequests';
+import {
+  DATA_SUBJECT,
+  REMOVALS_EMAIL,
+  REMOVAL_SUBJECT,
+  REMOVAL_TEMPLATE,
+  dataMailto,
+  removalMailto,
+} from '@/lib/removalRequests';
 import feedStyles from '@/styles/Feed.module.css';
 import styles from '@/styles/Removals.module.css';
 
@@ -32,7 +39,7 @@ export default function RemovalsPage() {
         <title>{`Removal requests - ${SITE_NAME}`}</title>
         <meta
           name="description"
-          content={`How to ask for a post, comment or user page to be removed from ${SITE_NAME}.`}
+          content={`How to ask for a post, comment or user page to be removed from ${SITE_NAME}, or for data for research.`}
         />
         <link rel="canonical" href={`${SITE_URL}/removals`} />
       </Head>
@@ -43,6 +50,9 @@ export default function RemovalsPage() {
           {SITE_NAME} is an archive of public Reddit posts and comments. If something here is about you, such as a post
           or comment you wrote, your user page, content that names you or shares your personal information, or your
           copyrighted work, you can ask for it to be removed.
+        </p>
+        <p>
+          You can also get in touch about <a href="#data-requests">data requests and research</a>.
         </p>
 
         <h2>How to ask</h2>
@@ -90,6 +100,14 @@ export default function RemovalsPage() {
             separately.
           </li>
         </ul>
+
+        <h2 id="data-requests">Data requests and research</h2>
+        <p>
+          The same address is open for data requests and other research inquiries. Email{' '}
+          <a href={dataMailto()}>{REMOVALS_EMAIL}</a> with the subject &ldquo;{DATA_SUBJECT}&rdquo; and say which
+          communities and dates you need, and what the data is for.
+        </p>
+        <p>Scraping the site is fine too, as long as you do it at a reasonable speed.</p>
       </div>
     </Layout>
   );

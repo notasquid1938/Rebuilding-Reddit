@@ -741,9 +741,18 @@ test.describe('Removed on request', () => {
     await page.getByRole('link', { name: 'Removal requests' }).first().click();
     await expect(page).toHaveURL(/\/removals$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Removal requests');
-    const email = page.getByRole('link', { name: 'startforce3834@proton.me' });
+    const email = page.getByRole('link', { name: 'startforce3834@proton.me' }).first();
     await expect(email).toHaveAttribute('href', /^mailto:startforce3834@proton\.me\?subject=Removal%20request&body=/);
     await expect(page.locator('pre')).toContainText('Pages to remove (one link per line):');
     await expect(page.getByRole('link', { name: 'Open in your email app' })).toHaveAttribute('href', /^mailto:/);
+  });
+
+  test('the removal requests page also takes data and research requests', async ({ page }) => {
+    await page.goto('/removals');
+    await page.getByRole('link', { name: 'data requests and research' }).click();
+    await expect(page).toHaveURL(/\/removals#data-requests$/);
+    await expect(page.getByRole('heading', { name: 'Data requests and research' })).toBeInViewport();
+    const email = page.getByRole('link', { name: 'startforce3834@proton.me' }).last();
+    await expect(email).toHaveAttribute('href', 'mailto:startforce3834@proton.me?subject=Data%20request');
   });
 });
