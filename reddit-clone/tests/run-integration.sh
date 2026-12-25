@@ -26,9 +26,15 @@ APP_PORT="${APP_PORT:-3123}"
 WORK="$(mktemp -d)"
 CONTAINER=""
 APP_PID=""
+STUB_PID=""
+NO_FORM_PID=""
+NO_FORM_PORT="${NO_FORM_PORT:-$((APP_PORT + 2))}"
+export STUB_PORT="${STUB_PORT:-$((APP_PORT + 1))}"
 
 cleanup() {
   [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null || true
+  [ -n "$STUB_PID" ] && kill "$STUB_PID" 2>/dev/null || true
+  [ -n "$NO_FORM_PID" ] && kill "$NO_FORM_PID" 2>/dev/null || true
   [ -n "$CONTAINER" ] && docker rm -f "$CONTAINER" > /dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -72,14 +78,26 @@ fi
 rm -rf .next/standalone/.next/static .next/standalone/public
 cp -r .next/static .next/standalone/.next/static
 cp -r public .next/standalone/public
-POSTGRES_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" \
+# In place of the spam check and the email service behind the request form
+node tests/e2e/stub-services.mjs &
+STUB_PID=$!
+TURNSTILE_SITE_KEY=test-site-key TURNSTILE_SECRET_KEY=test-secret TURNSTILE_VERIFY_URL="http://127.0.0.1:$STUB_PORT/siteverify" \
+  RESEND_API_KEY=test-resend-key RESEND_API_URL="http://127.0.0.1:$STUB_PORT/emails" \
+  REQUESTS_FROM="Reddit Rebuilt <requests@example.com>" REQUESTS_TO=owner@example.com \
+  POSTGRES_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" \
   PORT="$APP_PORT" HOSTNAME=127.0.0.1 NODE_ENV=production DISABLE_RATE_LIMIT=1 SITE_URL="http://127.0.0.1:$APP_PORT" INDEXNOW_KEY=test-indexnow-key \
   node .next/standalone/server.js > "$WORK/app.log" 2>&1 &
 APP_PID=$!
+# The same site without the request form's keys
+POSTGRES_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" \
+  PORT="$NO_FORM_PORT" HOSTNAME=127.0.0.1 NODE_ENV=production DISABLE_RATE_LIMIT=1 \
+  node .next/standalone/server.js > "$WORK/no-form.log" 2>&1 &
+NO_FORM_PID=$!
+for _ in $(seq 60); do curl -sf "http://127.0.0.1:$NO_FORM_PORT/removals" > /dev/null && break; sleep 1; done
 for _ in $(seq 60); do curl -sf "http://127.0.0.1:$APP_PORT/api/AvailableDates" > /dev/null && break; sleep 1; done
 
 echo "--- Website tests"
-BASE_URL="http://127.0.0.1:$APP_PORT" npx playwright test "$@" || { echo "--- App log"; tail -50 "$WORK/app.log"; exit 1; }
+BASE_URL="http://127.0.0.1:$APP_PORT" NO_FORM_URL="http://127.0.0.1:$NO_FORM_PORT" npx playwright test "$@" || { echo "--- App log"; tail -50 "$WORK/app.log"; exit 1; }
 
 # Last: it adds posts the tests above don't expect
 echo "--- Gap-fill tests"

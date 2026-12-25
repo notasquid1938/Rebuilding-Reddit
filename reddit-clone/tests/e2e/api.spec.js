@@ -458,3 +458,24 @@ test.describe('UserComments', () => {
     await get(request, '/api/UserComments?name=carol&page=0', 400);
   });
 });
+
+test.describe('Requests', () => {
+  const good = { kind: 'data', details: 'r/pics, for a study', email: 'api@example.com', token: 'good' };
+
+  test('only takes complete requests that pass the spam check', async ({ request }) => {
+    const send = (data) => request.post('/api/Requests', { data });
+    expect((await request.get('/api/Requests')).status()).toBe(405);
+    expect((await send({ ...good, email: 'a@example.com, b@example.com' })).status()).toBe(400);
+    expect((await send({ ...good, token: 'bad' })).status()).toBe(403);
+    expect((await send({ ...good, token: undefined })).status()).toBe(403);
+    const ok = await send(good);
+    expect(ok.status()).toBe(201);
+    expect(ok.headers()['cache-control']).toBe('no-store');
+    expect(Object.keys(await ok.json())).toEqual(['ref']);
+  });
+
+  test('a request is kept when its email copy fails', async ({ request }) => {
+    const response = await request.post('/api/Requests', { data: { ...good, details: 'MAKE THE EMAIL FAIL' } });
+    expect(response.status()).toBe(201);
+  });
+});

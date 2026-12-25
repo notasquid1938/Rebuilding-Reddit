@@ -14,7 +14,7 @@ export function checkRateLimit(req, identifier, maxRequests = 100, windowMs = 60
   // Each endpoint has its own budget: a page load fetches many icons, which
   // must not use up the allowance for feeds
   const key = `${(req.url || '').split('?')[0]}|${identifier}`;
-  const userRequests = rateLimit.get(key) || [];
+  const userRequests = rateLimit.get(key)?.times || [];
   
   // Remove old requests outside the window
   const recentRequests = userRequests.filter(time => now - time < windowMs);
@@ -24,7 +24,7 @@ export function checkRateLimit(req, identifier, maxRequests = 100, windowMs = 60
   }
   
   recentRequests.push(now);
-  rateLimit.set(key, recentRequests);
+  rateLimit.set(key, { times: recentRequests, windowMs });
   
   return true;
 }
@@ -47,15 +47,14 @@ export function getClientIp(req) {
 // Clean up old entries every 5 minutes to prevent memory leak
 setInterval(() => {
   const now = Date.now();
-  const maxAge = 60000; // 1 minute
-  
-  for (const [key, timestamps] of rateLimit.entries()) {
-    const recentTimestamps = timestamps.filter(time => now - time < maxAge);
+  // Each entry lasts as long as its own window (an hour for the request form)
+  for (const [key, { times, windowMs }] of rateLimit.entries()) {
+    const recent = times.filter(time => now - time < windowMs);
     
-    if (recentTimestamps.length === 0) {
+    if (recent.length === 0) {
       rateLimit.delete(key);
     } else {
-      rateLimit.set(key, recentTimestamps);
+      rateLimit.set(key, { times: recent, windowMs });
     }
   }
 }, 300000); // 5 minutes

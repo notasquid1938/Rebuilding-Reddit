@@ -150,7 +150,25 @@ python3 scripts/removals.py --ref "2026-12-15 request" links.txt | \
   docker exec -i reddit-rebuilt-db psql -U postgres -d Reddit-Rebuilt -v ON_ERROR_STOP=1
 ```
 
-Removed threads and user pages answer 410 Gone, so search engines drop them, and a removed comment stays in its thread without its author or text. Removing a user also hides all of that account's posts and comments. `--restore` undoes a removal. If you host your own copy, put your own address in `lib/removalRequests.js`; the `/removals` page shows it.
+Removed threads and user pages answer 410 Gone, so search engines drop them, and a removed comment stays in its thread without its author or text. Removing a user also hides all of that account's posts and comments. `--restore` undoes a removal. If you host your own copy, put your own address in `lib/removalRequests.js`.
+
+`/removals` can also have a form for removal and data requests. Each one is saved in the private `site_requests` table with a number (`REQ-0012`) and a copy is emailed to you. To turn it on, make a [Turnstile](https://developers.cloudflare.com/turnstile/) widget (the spam check) and a [Resend](https://resend.com) account (the emails), put the keys in `reddit-clone/.env`, and restart the website:
+
+| Variable | Purpose |
+| --- | --- |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | The widget's keys. Without them the page has no form and explains how to ask by email instead |
+| `RESEND_API_KEY` | Sends the copies and your replies. Without it requests are only saved |
+| `REQUESTS_FROM` | Sender on a domain verified at Resend, e.g. `Reddit Rebuilt <requests@example.com>` |
+| `REQUESTS_TO` | Where the copies go (default: the address in `lib/removalRequests.js`) |
+
+Handle requests, from the form or logged from an email, with `scripts/site_requests.py` (run it without arguments for help):
+
+```bash
+python3 scripts/site_requests.py list                 # open or unanswered
+python3 scripts/site_requests.py show REQ-0012
+python3 scripts/site_requests.py done REQ-0012        # takes its pages off the site
+python3 scripts/site_requests.py reply REQ-0012 --file reply.txt --send
+```
 
 ### Analytics
 
@@ -205,6 +223,7 @@ redditrebuilt.com {
 | `feed_rollup` | Each community's (and the front page's) leading posts per month for every sort |
 | `author_months` | The months each author posted in, so user pages read only those months. Built once by `build_author_months()` (~20 GB for the full archive; up to ~40 GB of staging on the archive disk while it runs), then kept current as months load |
 | `comment_authors` | Where each account's comments are: per author and month, the row locations (ctids) of their comments in `rc_YYYY_MM`, newest first, for the user page Comments tab. Partitioned by year (`comment_authors_yYYYY`). Built by `comment_authors.py`, which reads every comment month once (run by the loader after the comments; it waits out quiet hours) |
+| `site_requests` | Removal and data requests: who asked, for what, the decision and the reply. Private: the website only adds to it. Addresses are cleared after a year |
 | `comment_author_builds` | Each comment month in `comment_authors`, with the table's file (`relfilenode`) when it was built. **Rewriting a comment table (reload, `VACUUM FULL`, `CLUSTER`, `SET TABLESPACE`) moves its rows**: the website skips that month until `comment_authors.py` rebuilds it |
 | `site_builds` | One-off builds that have finished (the website uses `author_months` only once it's listed here) |
 | `subreddits_metadata` | Per-subreddit totals and first/last active month (search, community stats) |
