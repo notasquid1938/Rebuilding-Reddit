@@ -64,3 +64,112 @@
 .button:hover {
   background: var(--bg-secondary-hover);
 }
+
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.kinds legend,
+.field label {
+  padding: 0;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.kinds label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.kinds input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--button-primary);
+}
+
+.field {
+  width: 100%;
+}
+
+.page .hint,
+.page .error {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.hint {
+  color: var(--text-weak);
+}
+
+.page .error {
+  color: var(--upvote);
+  font-weight: 600;
+}
+
+.field textarea,
+.field select,
+.field input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-strong);
+  /* iOS zooms in on smaller text when a field gets focus */
+  font: inherit;
+  font-size: 16px;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field [aria-invalid='true'] {
+  border-color: var(--upvote);
+}
+
+.turnstile:empty {
+  display: none;
+}
+
+.primary {
+  background: var(--button-primary);
+  color: #fff;
+}
+
+.primary:hover {
+  background: var(--button-primary-hover);
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sent {
+  padding: 4px 16px 16px;
+  border-radius: var(--radius-card);
+  background: var(--bg-secondary);
+}
+
+.sent .button {
+  background: var(--bg);
+}

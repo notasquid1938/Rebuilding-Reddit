@@ -27,7 +27,7 @@ The website and data pipeline for Reddit Rebuilt. See the [main README](../READM
 | `scrape_icons.py` | Append-only subreddit icon downloader |
 | `indexnow.py` | Tells Bing and the other IndexNow engines about pages (key served at `/indexnow.txt`) |
 | `entrypoint-loader.sh` | Loader container loop: fetch → load posts → fill gaps → refresh lookup tables → load comments → index them by author, with subreddits and icons alongside |
-| `scripts/` | SQL for indexes and lookup tables (run by the loader; usable by hand); `removals.py` for [removal requests](../README.md#removing-content); the night-time disk cap `disk_quiet.sh` and its systemd units |
+| `scripts/` | SQL for indexes and lookup tables (run by the loader; usable by hand); `removals.py` and `site_requests.py` for [removal requests](../README.md#removing-content); the night-time disk cap `disk_quiet.sh` and its systemd units |
 
 ## Maintenance scripts
 

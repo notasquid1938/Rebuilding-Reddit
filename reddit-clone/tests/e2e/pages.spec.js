@@ -747,6 +747,63 @@ test.describe('Removed on request', () => {
     await expect(page.getByRole('link', { name: 'Open in your email app' })).toHaveAttribute('href', /^mailto:/);
   });
 
+  // Cloudflare's script, replaced by one that passes (or fails) right away
+  const stubTurnstile = (page, token = 'good') =>
+    page.route('https://challenges.cloudflare.com/**', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: `window.turnstile = {
+          render(el, o) { el.textContent = 'checked'; this.o = o; setTimeout(() => o.callback('${token}')); return 'w1'; },
+          reset() { setTimeout(() => this.o.callback('${token}')); }, remove() {} };`,
+      })
+    );
+
+  test('a removal request sent with the form is saved and emailed', async ({ page, request }) => {
+    await stubTurnstile(page);
+    await page.goto('/removals');
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.getByText('Add at least one link or username.')).toBeVisible();
+    await expect(page.getByLabel('Links or usernames')).toBeFocused();
+
+    await page.getByLabel('Links or usernames').fill('u/FormTester\nhttps://redditrebuilt.com/Thread/zzz1');
+    await page.getByLabel('Why should it be removed?').selectOption('own');
+    await page.getByLabel('Your email').fill('not an address');
+    await expect(page.getByText('checked')).toBeVisible();
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.getByText('Enter an email address we can reply to.')).toBeVisible();
+    await page.getByLabel('Your email').fill('form-tester@example.com');
+    await page.getByRole('button', { name: 'Send request' }).click();
+    const status = page.getByRole('status');
+    await expect(status).toContainText(/Request REQ-\d{4,} received/);
+    const ref = (await status.textContent()).match(/REQ-\d+/)[0];
+
+    const emails = await (await request.get(`http://127.0.0.1:${process.env.STUB_PORT}/emails`)).json();
+    const email = emails.find((e) => e.subject === `Removal request ${ref}`);
+    expect(email).toMatchObject({ to: ['owner@example.com'], reply_to: 'form-tester@example.com' });
+    expect(email.text).toContain('u/FormTester\nhttps://redditrebuilt.com/Thread/zzz1');
+    // Nothing is removed until the request is handled
+    expect((await request.get('/User/FormTester')).status()).toBe(200);
+  });
+
+  test('a data request needs no links, and a failed spam check is reported', async ({ page }) => {
+    await stubTurnstile(page, 'bad');
+    await page.goto('/removals');
+    await page.getByLabel('Data or research').check();
+    await expect(page.getByLabel('Links or usernames')).toHaveCount(0);
+    await page.getByLabel('What do you need, and what is it for?').fill('r/science in 2006, for a class');
+    await page.getByLabel('Your email').fill('student@example.com');
+    await expect(page.getByText('checked')).toBeVisible();
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.getByText('The spam check did not pass. Please try again.')).toBeVisible();
+    await expect(page.getByLabel('Your email')).toHaveValue('student@example.com');
+  });
+
+  test('the form says to send an email when the spam check is blocked', async ({ page }) => {
+    await page.route('https://challenges.cloudflare.com/**', (route) => route.abort());
+    await page.goto('/removals');
+    await expect(page.getByText('The spam check could not load. Please send an email instead.')).toBeVisible();
+  });
+
   test('the removal requests page also takes data and research requests', async ({ page }) => {
     await page.goto('/removals');
     await page.getByRole('link', { name: 'data requests and research' }).click();

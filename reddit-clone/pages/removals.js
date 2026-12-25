@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Head from 'next/head';
 import Layout from '@/components/Layout';
+import RequestForm from '@/components/RequestForm';
 import { SidebarFooter } from '@/components/Sidebar';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import {
@@ -11,6 +12,7 @@ import {
   dataMailto,
   removalMailto,
 } from '@/lib/removalRequests';
+import { turnstileSiteKey } from '@/lib/requestServices';
 import feedStyles from '@/styles/Feed.module.css';
 import styles from '@/styles/Removals.module.css';
 
@@ -32,7 +34,12 @@ function CopyButton({ text }) {
   );
 }
 
-export default function RemovalsPage() {
+// The keys are only known when the site runs, not when it's built
+export function getServerSideProps() {
+  return { props: { siteKey: turnstileSiteKey() } };
+}
+
+export default function RemovalsPage({ siteKey }) {
   return (
     <Layout sidebar={<SidebarFooter />}>
       <Head>
@@ -55,7 +62,14 @@ export default function RemovalsPage() {
           You can also get in touch about <a href="#data-requests">data requests and research</a>.
         </p>
 
-        <h2>How to ask</h2>
+        {siteKey && (
+          <>
+            <h2>Send a request</h2>
+            <RequestForm siteKey={siteKey} />
+          </>
+        )}
+
+        <h2>{siteKey ? 'Or ask by email' : 'How to ask'}</h2>
         <p>
           Email <a href={removalMailto()}>{REMOVALS_EMAIL}</a> with the subject &ldquo;{REMOVAL_SUBJECT}&rdquo; and:
         </p>
@@ -103,7 +117,8 @@ export default function RemovalsPage() {
 
         <h2 id="data-requests">Data requests and research</h2>
         <p>
-          The same address is open for data requests and other research inquiries. Email{' '}
+          {siteKey ? 'The form and the email address are' : 'The same address is'} open for data requests and other research
+          inquiries. {siteKey ? 'Choose “Data or research” in the form, or email' : 'Email'}{' '}
           <a href={dataMailto()}>{REMOVALS_EMAIL}</a> with the subject &ldquo;{DATA_SUBJECT}&rdquo; and say which
           communities and dates you need, and what the data is for.
         </p>
