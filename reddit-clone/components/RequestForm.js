@@ -98,7 +98,7 @@ export default function RequestForm({ siteKey }) {
     if (sending) return;
     const checked = parseRequest(values);
     if (checked.error) return show(checked);
-    if (!token) return show({ field: 'token', error: 'Please wait for the spam check to finish, then send again.' });
+    if (!token) return show({ field: 'token', error: 'Please complete the spam check above, then send again.' });
 
     setProblem(null);
     setSending(true);
