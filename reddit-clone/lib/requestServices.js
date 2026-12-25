@@ -2,8 +2,8 @@
 //   TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY   Cloudflare's spam check
 //   RESEND_API_KEY, REQUESTS_FROM              email copies, and replies
 //                                              (scripts/site_requests.py)
-// Without the Turnstile keys the form is off and /removals only gives the
-// email address. Without the Resend ones requests are saved but not emailed.
+// Without the Turnstile keys the form is off and /removals explains how to ask
+// by email instead. Without the Resend ones requests are saved but not emailed.
 import { REMOVALS_EMAIL } from '@/lib/removalRequests';
 
 const TIMEOUT_MS = 8000;

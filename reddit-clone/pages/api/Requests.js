@@ -13,12 +13,12 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
   }
-  if (!turnstileSiteKey()) return res.status(503).json({ error: 'The form is off. Please send an email instead.' });
+  if (!turnstileSiteKey()) return res.status(503).json({ error: 'The form is off.' });
 
   // Cloudflare's own header: a client can't add to it, unlike X-Forwarded-For
   const ip = req.headers['cf-connecting-ip'] || getClientIp(req);
   const tooMany = () =>
-    res.status(429).json({ error: 'Too many requests. Please try again in an hour, or send an email.' });
+    res.status(429).json({ error: 'Too many requests. Please try again in an hour.' });
   if (!checkRateLimit(req, ip, 10, HOUR)) return tooMany();
 
   const { request, error, field } = parseRequest(req.body);
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     }
   } catch (err) {
     console.error('Spam check unavailable:', err.message);
-    return res.status(503).json({ error: 'The spam check is unavailable. Please try again later, or send an email.' });
+    return res.status(503).json({ error: 'The spam check is unavailable. Please try again in a few minutes.' });
   }
 
   // Counted after the spam check, so bots can't use up everyone's allowance
@@ -47,7 +47,7 @@ export default async function handler(req, res) {
     id = rows[0].id;
   } catch (err) {
     console.error('Could not save a request:', err.code || err.message);
-    return res.status(500).json({ error: 'Your request could not be saved. Please send an email instead.' });
+    return res.status(500).json({ error: 'Your request could not be saved. Please try again in a few minutes.' });
   }
 
   // It's saved, so a failed copy doesn't fail the request (site_requests.py list shows it)

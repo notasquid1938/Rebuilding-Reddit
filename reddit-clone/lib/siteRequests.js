@@ -37,7 +37,7 @@ export function parseRequest(body) {
     request.relation = text(input.relation);
     if (!request.pages) return fail('pages', 'Add at least one link or username.');
     if (request.pages.length > LIMITS.pages) {
-      return fail('pages', 'That list is too long for the form. Please send it by email.');
+      return fail('pages', 'That list is too long. Please split it into several requests.');
     }
     if (!Object.hasOwn(RELATIONS, request.relation)) return fail('relation', 'Choose why it should be removed.');
     if (request.relation === 'other' && !request.details) {

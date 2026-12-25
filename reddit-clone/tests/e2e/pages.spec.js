@@ -736,17 +736,6 @@ test.describe('Removed on request', () => {
     await expect(page.getByRole('link', { name: 'RemovedUser' })).toHaveCount(0);
   });
 
-  test('the removal requests page gives the address and an email format', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('link', { name: 'Removal requests' }).first().click();
-    await expect(page).toHaveURL(/\/removals$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Removal requests');
-    const email = page.getByRole('link', { name: 'startforce3834@proton.me' }).first();
-    await expect(email).toHaveAttribute('href', /^mailto:startforce3834@proton\.me\?subject=Removal%20request&body=/);
-    await expect(page.locator('pre')).toContainText('Pages to remove (one link per line):');
-    await expect(page.getByRole('link', { name: 'Open in your email app' })).toHaveAttribute('href', /^mailto:/);
-  });
-
   // Cloudflare's script, replaced by one that passes (or fails) right away
   const stubTurnstile = (page, token = 'good') =>
     page.route('https://challenges.cloudflare.com/**', (route) =>
@@ -798,18 +787,33 @@ test.describe('Removed on request', () => {
     await expect(page.getByLabel('Your email')).toHaveValue('student@example.com');
   });
 
-  test('the form says to send an email when the spam check is blocked', async ({ page }) => {
+  test('the form says so when the spam check is blocked', async ({ page }) => {
     await page.route('https://challenges.cloudflare.com/**', (route) => route.abort());
     await page.goto('/removals');
-    await expect(page.getByText('The spam check could not load. Please send an email instead.')).toBeVisible();
+    await expect(page.getByText('The spam check could not load.')).toBeVisible();
   });
 
-  test('the removal requests page also takes data and research requests', async ({ page }) => {
-    await page.goto('/removals');
+  test('the removal requests page has the form and no email address', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Removal requests' }).first().click();
+    await expect(page).toHaveURL(/\/removals$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Removal requests');
+    await expect(page.getByRole('button', { name: 'Send request' })).toBeVisible();
+    await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+    await expect(page.locator('main, body').first()).not.toContainText('proton.me');
     await page.getByRole('link', { name: 'data requests and research' }).click();
     await expect(page).toHaveURL(/\/removals#data-requests$/);
     await expect(page.getByRole('heading', { name: 'Data requests and research' })).toBeInViewport();
-    const email = page.getByRole('link', { name: 'startforce3834@proton.me' }).last();
-    await expect(email).toHaveAttribute('href', 'mailto:startforce3834@proton.me?subject=Data%20request');
+  });
+
+  test('without the form set up, the page explains how to ask by email', async ({ page, request }) => {
+    const site = process.env.NO_FORM_URL;
+    await page.goto(`${site}/removals`);
+    await expect(page.getByRole('button', { name: 'Send request' })).toHaveCount(0);
+    const email = page.getByRole('link', { name: 'startforce3834@proton.me' });
+    await expect(email.first()).toHaveAttribute('href', /^mailto:startforce3834@proton\.me\?subject=Removal%20request&body=/);
+    await expect(email.last()).toHaveAttribute('href', 'mailto:startforce3834@proton.me?subject=Data%20request');
+    await expect(page.locator('pre')).toContainText('Pages to remove (one link per line):');
+    expect((await request.post(`${site}/api/Requests`, { data: {} })).status()).toBe(503);
   });
 });

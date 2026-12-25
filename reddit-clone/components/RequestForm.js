@@ -75,7 +75,7 @@ export default function RequestForm({ siteKey }) {
         });
       })
       .catch(() => {
-        if (!gone) setProblem({ field: 'token', error: 'The spam check could not load. Please send an email instead.' });
+        if (!gone) setProblem({ field: 'token', error: 'The spam check could not load. Please turn off any blocker for this page, or try another browser.' });
       });
     return () => {
       gone = true;
@@ -117,7 +117,7 @@ export default function RequestForm({ siteKey }) {
         show({ field: result.field, error: result.error });
       }
     } catch {
-      show({ error: 'Your request could not be sent. Please try again, or send an email.' });
+      show({ error: 'Your request could not be sent. Please try again in a few minutes.' });
     } finally {
       setSending(false);
       // A token works once
@@ -189,7 +189,7 @@ export default function RequestForm({ siteKey }) {
           <Field
             id="request-pages"
             label="Links or usernames"
-            hint="One per line, for example https://redditrebuilt.com/User/ExampleName or u/ExampleName. A username covers all of its posts and comments."
+            hint="One per line, for example https://redditrebuilt.com/User/ExampleName or u/ExampleName. A username covers all of its posts and comments. For a single comment, copy the link from its Share button."
             error={errorFor('pages')}
           >
             <textarea {...input('pages', true)} rows={4} spellCheck={false} autoCapitalize="none" />

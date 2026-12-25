@@ -150,13 +150,13 @@ python3 scripts/removals.py --ref "2026-12-15 request" links.txt | \
   docker exec -i reddit-rebuilt-db psql -U postgres -d Reddit-Rebuilt -v ON_ERROR_STOP=1
 ```
 
-Removed threads and user pages answer 410 Gone, so search engines drop them, and a removed comment stays in its thread without its author or text. Removing a user also hides all of that account's posts and comments. `--restore` undoes a removal. If you host your own copy, put your own address in `lib/removalRequests.js`; the `/removals` page shows it.
+Removed threads and user pages answer 410 Gone, so search engines drop them, and a removed comment stays in its thread without its author or text. Removing a user also hides all of that account's posts and comments. `--restore` undoes a removal. If you host your own copy, put your own address in `lib/removalRequests.js`.
 
 `/removals` can also have a form for removal and data requests. Each one is saved in the private `site_requests` table with a number (`REQ-0012`) and a copy is emailed to you. To turn it on, make a [Turnstile](https://developers.cloudflare.com/turnstile/) widget (the spam check) and a [Resend](https://resend.com) account (the emails), put the keys in `reddit-clone/.env`, and restart the website:
 
 | Variable | Purpose |
 | --- | --- |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | The widget's keys. The form stays off without them |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | The widget's keys. Without them the page has no form and explains how to ask by email instead |
 | `RESEND_API_KEY` | Sends the copies and your replies. Without it requests are only saved |
 | `REQUESTS_FROM` | Sender on a domain verified at Resend, e.g. `Reddit Rebuilt <requests@example.com>` |
 | `REQUESTS_TO` | Where the copies go (default: the address in `lib/removalRequests.js`) |
