@@ -8,9 +8,11 @@ import { SITE_URL } from '@/lib/site';
 // archive disk for every page, and its comments are crawlable on their threads
 const PRIVATE = ['Disallow: /stats/', 'Disallow: /User/*/comments'];
 
-// Crawler slowed to a page every 5 seconds: it fetched ~7 pages a second
-// from the archive disk, slowing the site for everyone
-const SLOWED = ['ClaudeBot'];
+// Crawlers slowed to a page every 5 seconds. ClaudeBot fetched ~7 pages a
+// second from the archive disk, slowing the site for everyone; ExaSearchBot and
+// Epochal-Search made ~300k requests a day each (Dec 27-28), three quarters of
+// all traffic
+const SLOWED = ['ClaudeBot', 'ExaSearchBot', 'Epochal-Search'];
 
 // Crawlers turned away. AhrefsBot and SERankingBacklinksBot are SEO tools.
 // PerplexityBot and Applebot ignored Crawl-delay at ~3 pages a second each
