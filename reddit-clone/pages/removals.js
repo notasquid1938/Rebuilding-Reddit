@@ -1,38 +1,20 @@
-import { useState } from 'react';
 import Head from 'next/head';
+import EmailInstructions from '@/components/EmailInstructions';
 import Layout from '@/components/Layout';
+import RequestForm from '@/components/RequestForm';
 import { SidebarFooter } from '@/components/Sidebar';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
-import {
-  DATA_SUBJECT,
-  REMOVALS_EMAIL,
-  REMOVAL_SUBJECT,
-  REMOVAL_TEMPLATE,
-  dataMailto,
-  removalMailto,
-} from '@/lib/removalRequests';
+import { DATA_SUBJECT, REMOVALS_EMAIL, dataMailto } from '@/lib/removalRequests';
+import { turnstileSiteKey } from '@/lib/requestServices';
 import feedStyles from '@/styles/Feed.module.css';
 import styles from '@/styles/Removals.module.css';
 
-function CopyButton({ text }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return (
-    <button type="button" className={styles.button} onClick={copy}>
-      {copied ? 'Copied' : 'Copy template'}
-    </button>
-  );
+// The keys are only known when the site runs, not when it's built
+export function getServerSideProps() {
+  return { props: { siteKey: turnstileSiteKey() } };
 }
 
-export default function RemovalsPage() {
+export default function RemovalsPage({ siteKey }) {
   return (
     <Layout sidebar={<SidebarFooter />}>
       <Head>
@@ -55,36 +37,14 @@ export default function RemovalsPage() {
           You can also get in touch about <a href="#data-requests">data requests and research</a>.
         </p>
 
-        <h2>How to ask</h2>
-        <p>
-          Email <a href={removalMailto()}>{REMOVALS_EMAIL}</a> with the subject &ldquo;{REMOVAL_SUBJECT}&rdquo; and:
-        </p>
-        <ol>
-          <li>
-            <strong>A link to each page.</strong> Use the address of the thread or user page. For a single comment, use
-            the comment&apos;s Share button, which gives a link ending in <code>#t1_</code> and the comment&apos;s id.
-          </li>
-          <li>
-            <strong>Why it should be removed</strong>, for example your own account, content that names you, personal
-            information, or copyright.
-          </li>
-          <li>
-            <strong>How it relates to you</strong>, for example the username you posted under.
-          </li>
-        </ol>
-        <p>For many pages, attach a text or CSV file with one link per line instead of listing them in the email.</p>
-
-        <h2>Email format</h2>
-        <p>
-          <strong>Subject:</strong> {REMOVAL_SUBJECT}
-        </p>
-        <pre className={styles.template}>{REMOVAL_TEMPLATE}</pre>
-        <div className={styles.actions}>
-          <a className={styles.button} href={removalMailto()}>
-            Open in your email app
-          </a>
-          <CopyButton text={REMOVAL_TEMPLATE} />
-        </div>
+        {siteKey ? (
+          <>
+            <h2 id="send">Send a request</h2>
+            <RequestForm siteKey={siteKey} />
+          </>
+        ) : (
+          <EmailInstructions />
+        )}
 
         <h2>What happens next</h2>
         <ul>
@@ -103,9 +63,17 @@ export default function RemovalsPage() {
 
         <h2 id="data-requests">Data requests and research</h2>
         <p>
-          The same address is open for data requests and other research inquiries. Email{' '}
-          <a href={dataMailto()}>{REMOVALS_EMAIL}</a> with the subject &ldquo;{DATA_SUBJECT}&rdquo; and say which
-          communities and dates you need, and what the data is for.
+          Data requests and other research inquiries are welcome.{' '}
+          {siteKey ? (
+            <>
+              Choose &ldquo;Data or research&rdquo; in the <a href="#send">form</a>
+            </>
+          ) : (
+            <>
+              Email <a href={dataMailto()}>{REMOVALS_EMAIL}</a> with the subject &ldquo;{DATA_SUBJECT}&rdquo;
+            </>
+          )}{' '}
+          and say which communities and dates you need, and what the data is for.
         </p>
         <p>Scraping the site is fine too, as long as you do it at a reasonable speed.</p>
       </div>

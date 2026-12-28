@@ -16,6 +16,12 @@ services:
       - SITE_URL=https://redditrebuilt.com
       # IndexNow key from .env (see indexnow.py)
       - INDEXNOW_KEY=${INDEXNOW_KEY:-}
+      # Request form on /removals, from .env (lib/requestServices.js); off without them
+      - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - REQUESTS_FROM=${REQUESTS_FROM:-}
+      - REQUESTS_TO=${REQUESTS_TO:-}
     volumes:
       - ../Data:/Data:ro 
     depends_on:
