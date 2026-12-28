@@ -88,8 +88,10 @@ TURNSTILE_SITE_KEY=test-site-key TURNSTILE_SECRET_KEY=test-secret TURNSTILE_VERI
   PORT="$APP_PORT" HOSTNAME=127.0.0.1 NODE_ENV=production DISABLE_RATE_LIMIT=1 SITE_URL="http://127.0.0.1:$APP_PORT" INDEXNOW_KEY=test-indexnow-key \
   node .next/standalone/server.js > "$WORK/app.log" 2>&1 &
 APP_PID=$!
-# The same site without the request form's keys
-POSTGRES_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" \
+# The same site without the request form's keys: set to nothing, or the ones in
+# a local .env would be used
+TURNSTILE_SITE_KEY= TURNSTILE_SECRET_KEY= RESEND_API_KEY= REQUESTS_FROM= \
+  POSTGRES_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB" \
   PORT="$NO_FORM_PORT" HOSTNAME=127.0.0.1 NODE_ENV=production DISABLE_RATE_LIMIT=1 \
   node .next/standalone/server.js > "$WORK/no-form.log" 2>&1 &
 NO_FORM_PID=$!
